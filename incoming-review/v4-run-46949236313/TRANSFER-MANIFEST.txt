@@ -1,0 +1,8 @@
+Source repository: Mohamad-haghi/business-growth-framework
+Source workflow: AVELTRA business story quality v4
+Source run ID: 46949236313
+Triggering commit: 322e342a6887209ee31f523cb7895628de2ca15f
+Artifact: aveltra-business-story-quality-v4
+Destination: incoming-review/v4-run-46949236313
+Review status: UNREVIEWED — NOT APPROVED FOR PUBLICATION
+Publication: NOT SCHEDULED — NOT PUBLISHED
