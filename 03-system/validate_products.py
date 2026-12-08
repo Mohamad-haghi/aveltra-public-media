@@ -117,7 +117,7 @@ def main() -> int:
         if not (approval.get("reviewer") or "").strip():
             error(f"approval line {line}: reviewer is required")
         if approval.get("decision", "").strip() not in {"APPROVED", "REJECTED", "REVOKED"}:
-            error(f"approval line {line}: invalid decision {approval.get(chr(100)+chr(101)+chr(99)+chr(105)+chr(115)+chr(105)+chr(111)+chr(110), '')}")
+            error(f"approval line {line}: invalid decision {approval.get('decision', '')}")
         for field in ("visual_qc", "technical_qc", "factual_qc", "brand_qc", "rights_qc", "privacy_qc"):
             if (approval.get(field) or "").strip() not in QC_VALUES:
                 error(f"approval line {line}: {field} must be PASS, FAIL or NA")
@@ -130,6 +130,8 @@ def main() -> int:
                 error(f"approval line {line}: APPROVED requires factual_qc and privacy_qc to be PASS or justified NA")
             if not (approval.get("evidence_ref") or "").strip():
                 error(f"approval line {line}: APPROVED requires evidence_ref")
+            if (approval.get("factual_qc", "").strip() == "NA" or approval.get("privacy_qc", "").strip() == "NA") and not (approval.get("notes") or "").strip():
+                error(f"approval line {line}: explain every NA result in notes")
             if not valid_iso_date((approval.get("approved_at") or "").strip()):
                 error(f"approval line {line}: APPROVED requires a valid approved_at date/time")
     asset_ids: set[str] = set()
