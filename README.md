@@ -4,6 +4,12 @@ The official public library of AVELTRA media products that have been cleared for
 
 This repository is the **release and delivery layer**, not the production workspace. Editable projects, prompts, drafts, source files, experiments, internal research, private client material and credentials must remain outside this repository.
 
+## Ecosystem position
+
+Content is created and quality-controlled in [Aveltra Media](https://github.com/Mohamad-haghi/aveltra-media). Only final, approved, public-safe products are released here. New or unverified production methods are evaluated separately in [Aveltra Media Labs](https://github.com/Mohamad-haghi/aveltra-media-labs).
+
+The canonical repository map and lifecycle boundaries are documented in [AVELTRA Ecosystem Architecture](https://github.com/Mohamad-haghi/aveltra-shared-foundation/blob/main/ECOSYSTEM-ARCHITECTURE.md).
+
 ## What belongs here
 
 - Final public-safe media products: images, Reels, Stories and carousels.
