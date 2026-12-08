@@ -105,6 +105,7 @@ def main() -> int:
     rows = read_csv(REGISTRY, PRODUCT_FIELDS)
     approval_rows = read_csv(APPROVALS, APPROVAL_FIELDS)
     approvals: dict[str, dict[str, str]] = {}
+    approval_versions: dict[tuple[str, str], str] = {}
     for line, approval in enumerate(approval_rows, start=2):
         approval_id = (approval.get("approval_id") or "").strip()
         if not approval_id or not ID_RE.fullmatch(approval_id):
@@ -112,8 +113,23 @@ def main() -> int:
         if approval_id in approvals:
             error(f"approval line {line}: duplicate approval_id {approval_id}")
         approvals[approval_id] = approval
-        if not (approval.get("product_id") or "").strip() or not (approval.get("product_version") or "").strip():
+        approval_product = (approval.get("product_id") or "").strip()
+        approval_version = (approval.get("product_version") or "").strip()
+        if not approval_product or not approval_version:
             error(f"approval line {line}: product_id and product_version are required")
+        if approval_product and not ID_RE.fullmatch(approval_product):
+            error(f"approval line {line}: invalid product_id {approval_product}")
+        if approval_version and not VERSION_RE.fullmatch(approval_version):
+            error(f"approval line {line}: invalid product_version {approval_version}")
+        approval_key = (approval_product, approval_version)
+        if approval_key in approval_versions:
+            error(
+                f"approval line {line}: duplicate approval record for "
+                f"{approval_product} version {approval_version} "
+                f"(already recorded as {approval_versions[approval_key]})"
+            )
+        else:
+            approval_versions[approval_key] = approval_id
         if not (approval.get("reviewer") or "").strip():
             error(f"approval line {line}: reviewer is required")
         if approval.get("decision", "").strip() not in {"APPROVED", "REJECTED", "REVOKED"}:
@@ -126,14 +142,16 @@ def main() -> int:
                 if approval.get("decision", "").strip() == "APPROVED":
                     error(f"approval line {line}: APPROVED requires {field}=PASS")
         if approval.get("decision", "").strip() == "APPROVED":
-            if approval.get("factual_qc", "").strip() not in {"PASS", "NA"} or approval.get("privacy_qc", "").strip() not in {"PASS", "NA"}:
-                error(f"approval line {line}: APPROVED requires factual_qc and privacy_qc to be PASS or justified NA")
+            if not (approval.get("reviewer") or "").strip():
+                error(f"approval line {line}: APPROVED requires reviewer")
             if not (approval.get("evidence_ref") or "").strip():
                 error(f"approval line {line}: APPROVED requires evidence_ref")
-            if (approval.get("factual_qc", "").strip() == "NA" or approval.get("privacy_qc", "").strip() == "NA") and not (approval.get("notes") or "").strip():
-                error(f"approval line {line}: explain every NA result in notes")
             if not valid_iso_date((approval.get("approved_at") or "").strip()):
                 error(f"approval line {line}: APPROVED requires a valid approved_at date/time")
+            if approval.get("factual_qc", "").strip() not in {"PASS", "NA"} or approval.get("privacy_qc", "").strip() not in {"PASS", "NA"}:
+                error(f"approval line {line}: APPROVED requires factual_qc and privacy_qc to be PASS or justified NA")
+            if (approval.get("factual_qc", "").strip() == "NA" or approval.get("privacy_qc", "").strip() == "NA") and not (approval.get("notes") or "").strip():
+                error(f"approval line {line}: explain every NA result in notes")
     asset_ids: set[str] = set()
     asset_paths: set[str] = set()
     product_meta: dict[str, tuple[str, str]] = {}
