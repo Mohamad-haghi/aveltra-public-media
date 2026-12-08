@@ -1,0 +1,211 @@
+#!/usr/bin/env python3
+"""Dependency-free integrity checks for AVELTRA Public Media."""
+from __future__ import annotations
+
+import csv
+import hashlib
+import re
+import sys
+from collections import defaultdict
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+PRODUCT_ROOT = ROOT / "01-products"
+REGISTRY = PRODUCT_ROOT / "registry.csv"
+PUBLICATIONS = ROOT / "02-publication-records" / "publications.csv"
+
+PRODUCT_FIELDS = {
+    "product_id", "asset_id", "product_name", "product_type", "version",
+    "asset_path", "release_status", "approval_ref", "source_ref",
+    "created_at", "updated_at", "slide_order",
+}
+PUBLICATION_FIELDS = {
+    "publication_record_id", "product_id", "platform", "publication_id",
+    "publication_url", "published_at", "publication_status", "notes",
+}
+PRODUCT_TYPES = {"image", "reel", "story", "carousel"}
+RELEASE_STATES = {"RELEASED", "LEGACY_RELEASED"}
+PUBLICATION_STATES = {"DRAFT", "PUBLISHED", "FAILED", "REMOVED", "UNKNOWN"}
+EXTENSIONS = {
+    "image": {".png", ".jpg", ".jpeg", ".webp"},
+    "reel": {".mp4", ".mov"},
+    "story": {".png", ".jpg", ".jpeg", ".webp", ".mp4", ".mov"},
+    "carousel": {".png", ".jpg", ".jpeg", ".webp"},
+}
+NAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
+DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}(?:T[^\s]+)?$")
+LEGACY_APPROVAL = "legacy-approved-exports"
+errors: list[str] = []
+warnings: list[str] = []
+
+
+def error(message: str) -> None:
+    errors.append(message)
+
+
+def read_csv(path: Path, required: set[str]) -> list[dict[str, str]]:
+    if not path.is_file():
+        error(f"missing required file: {path.relative_to(ROOT)}")
+        return []
+    with path.open(newline="", encoding="utf-8-sig") as handle:
+        reader = csv.DictReader(handle)
+        fields = set(reader.fieldnames or [])
+        missing = required - fields
+        if missing:
+            error(f"{path.relative_to(ROOT)} missing columns: {', '.join(sorted(missing))}")
+            return []
+        return list(reader)
+
+
+def safe_repo_path(value: str) -> Path | None:
+    if not value or "\\" in value:
+        return None
+    path = Path(value)
+    if path.is_absolute() or ".." in path.parts or path.as_posix() != value:
+        return None
+    if not value.startswith("01-products/"):
+        return None
+    return path
+
+
+def main() -> int:
+    rows = read_csv(REGISTRY, PRODUCT_FIELDS)
+    asset_ids: set[str] = set()
+    asset_paths: set[str] = set()
+    product_meta: dict[str, tuple[str, str, str, str]] = {}
+    carousel_orders: dict[str, set[int]] = defaultdict(set)
+    product_ids: set[str] = set()
+    hashes: dict[str, str] = {}
+
+    for line, row in enumerate(rows, start=2):
+        product_id = (row.get("product_id") or "").strip()
+        asset_id = (row.get("asset_id") or "").strip()
+        name = (row.get("product_name") or "").strip()
+        product_type = (row.get("product_type") or "").strip()
+        version = (row.get("version") or "").strip()
+        asset_path = (row.get("asset_path") or "").strip()
+        release_status = (row.get("release_status") or "").strip()
+        approval_ref = (row.get("approval_ref") or "").strip()
+        source_ref = (row.get("source_ref") or "").strip()
+        slide_order = (row.get("slide_order") or "").strip()
+
+        if not product_id or not asset_id or not name or not version:
+            error(f"registry line {line}: product identity, name and version are required")
+        if asset_id in asset_ids:
+            error(f"registry line {line}: duplicate asset_id {asset_id}")
+        asset_ids.add(asset_id)
+        product_ids.add(product_id)
+
+        if asset_path in asset_paths:
+            error(f"registry line {line}: duplicate asset_path {asset_path}")
+        asset_paths.add(asset_path)
+
+        rel = safe_repo_path(asset_path)
+        if rel is None:
+            error(f"registry line {line}: unsafe or out-of-scope asset_path {asset_path}")
+            continue
+
+        if not NAME_RE.fullmatch(rel.name):
+            error(f"registry line {line}: invalid filename {asset_path}")
+        if product_type not in PRODUCT_TYPES:
+            error(f"registry line {line}: invalid product_type {product_type}")
+        elif rel.suffix.lower() not in EXTENSIONS[product_type]:
+            error(f"registry line {line}: extension does not match product_type: {asset_path}")
+
+        if release_status not in RELEASE_STATES:
+            error(f"registry line {line}: invalid release_status {release_status}")
+        if not approval_ref:
+            error(f"registry line {line}: missing approval_ref for {asset_path}")
+        if release_status == "LEGACY_RELEASED" and approval_ref != LEGACY_APPROVAL:
+            error(f"registry line {line}: legacy release must use {LEGACY_APPROVAL}")
+        if release_status == "RELEASED" and approval_ref == LEGACY_APPROVAL:
+            error(f"registry line {line}: new release cannot use the legacy approval marker")
+
+        for date_field in ("created_at", "updated_at"):
+            value = (row.get(date_field) or "").strip()
+            if value and not DATE_RE.fullmatch(value):
+                error(f"registry line {line}: invalid {date_field} value {value}")
+
+        meta = (name, product_type, version, release_status + "|" + approval_ref)
+        previous = product_meta.setdefault(product_id, meta)
+        if previous != meta:
+            error(f"registry line {line}: inconsistent metadata for product_id {product_id}")
+
+        if product_type == "carousel":
+            try:
+                order = int(slide_order)
+                if order < 1:
+                    raise ValueError
+            except ValueError:
+                error(f"registry line {line}: carousel slide_order must be a positive integer")
+            else:
+                if order in carousel_orders[product_id]:
+                    error(f"registry line {line}: duplicate carousel slide_order {order} for {product_id}")
+                carousel_orders[product_id].add(order)
+        elif slide_order:
+            error(f"registry line {line}: slide_order must be blank for non-carousel products")
+
+        full_path = ROOT / rel
+        if not full_path.is_file():
+            error(f"registry line {line}: registered file is missing: {asset_path}")
+        else:
+            digest = hashlib.sha256(full_path.read_bytes()).hexdigest()
+            if digest in hashes:
+                warnings.append(f"byte-identical assets: {hashes[digest]} and {asset_path}")
+            else:
+                hashes[digest] = asset_path
+
+    actual = {
+        path.relative_to(ROOT).as_posix()
+        for path in PRODUCT_ROOT.rglob("*")
+        if path.is_file() and path != REGISTRY
+    }
+    unregistered = actual - asset_paths
+    missing = asset_paths - actual
+    if unregistered:
+        error("unregistered files under 01-products: " + ", ".join(sorted(unregistered)))
+    if missing:
+        error("registry paths absent from product directory: " + ", ".join(sorted(missing)))
+
+    publication_rows = read_csv(PUBLICATIONS, PUBLICATION_FIELDS)
+    publication_ids: set[str] = set()
+    for line, row in enumerate(publication_rows, start=2):
+        record_id = (row.get("publication_record_id") or "").strip()
+        product_id = (row.get("product_id") or "").strip()
+        platform = (row.get("platform") or "").strip()
+        state = (row.get("publication_status") or "").strip()
+        publication_id = (row.get("publication_id") or "").strip()
+        publication_url = (row.get("publication_url") or "").strip()
+        published_at = (row.get("published_at") or "").strip()
+
+        if not record_id or not product_id or not platform:
+            error(f"publication line {line}: record ID, product ID and platform are required")
+        if record_id in publication_ids:
+            error(f"publication line {line}: duplicate publication_record_id {record_id}")
+        publication_ids.add(record_id)
+        if product_id not in product_ids:
+            error(f"publication line {line}: unknown product_id {product_id}")
+        if state not in PUBLICATION_STATES:
+            error(f"publication line {line}: invalid publication_status {state}")
+        if state == "PUBLISHED" and not (publication_id or publication_url):
+            error(f"publication line {line}: PUBLISHED requires publication_id or publication_url")
+        if state == "PUBLISHED" and not published_at:
+            error(f"publication line {line}: PUBLISHED requires published_at")
+
+    if errors:
+        print("Product integrity validation failed:")
+        for item in errors:
+            print(f"ERROR: {item}")
+        return 1
+
+    for item in warnings:
+        print(f"WARNING: {item}")
+    print(
+        f"Product integrity validation passed: {len(asset_ids)} asset file(s), "
+        f"{len(product_ids)} product(s), {len(publication_rows)} publication record(s)."
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
