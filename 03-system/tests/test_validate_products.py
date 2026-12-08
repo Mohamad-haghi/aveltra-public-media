@@ -1,0 +1,109 @@
+"""Regression tests for the public-media product validator."""
+import csv
+import importlib.util
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+MODULE_PATH = Path(__file__).resolve().parents[1] / "validate_products.py"
+SPEC = importlib.util.spec_from_file_location("validate_products", MODULE_PATH)
+validator = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(validator)
+
+
+class ValidatorTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.products = self.root / "01-products"
+        self.products.mkdir()
+        (self.root / "02-publication-records").mkdir()
+        self.registry = self.products / "registry.csv"
+        self.publications = self.root / "02-publication-records" / "publications.csv"
+        self.product_fields = [
+            "product_id", "asset_id", "product_name", "product_type", "version",
+            "asset_path", "release_status", "approval_ref", "source_ref",
+            "created_at", "updated_at", "slide_order",
+        ]
+        self.publication_fields = [
+            "publication_record_id", "product_id", "product_version", "platform",
+            "publication_id", "publication_url", "published_at", "publication_status", "notes",
+        ]
+        self.write_rows(self.registry, self.product_fields, [{
+            "product_id": "sample-carousel",
+            "asset_id": "asset-0001",
+            "product_name": "Sample carousel",
+            "product_type": "carousel",
+            "version": "1.0",
+            "asset_path": "01-products/carousels/sample/01-cover.png",
+            "release_status": "RELEASED",
+            "approval_ref": "approval-123",
+            "source_ref": "",
+            "created_at": "2026-12-01",
+            "updated_at": "",
+            "slide_order": "1",
+        }])
+        (self.products / "carousels" / "sample").mkdir(parents=True)
+        (self.products / "carousels" / "sample" / "01-cover.png").write_bytes(b"test-image")
+        self.write_rows(self.publications, self.publication_fields, [])
+        self.patches = [
+            patch.object(validator, "ROOT", self.root),
+            patch.object(validator, "PRODUCT_ROOT", self.products),
+            patch.object(validator, "REGISTRY", self.registry),
+            patch.object(validator, "PUBLICATIONS", self.publications),
+        ]
+        for item in self.patches:
+            item.start()
+
+    def tearDown(self):
+        for item in reversed(self.patches):
+            item.stop()
+        self.temp.cleanup()
+
+    @staticmethod
+    def write_rows(path, fields, rows):
+        with path.open("w", newline="", encoding="utf-8") as handle:
+            writer = csv.DictWriter(handle, fieldnames=fields)
+            writer.writeheader()
+            writer.writerows(rows)
+
+    def registry_rows(self):
+        with self.registry.open(newline="", encoding="utf-8") as handle:
+            return list(csv.DictReader(handle))
+
+    def test_valid_single_slide_carousel_passes(self):
+        self.assertEqual(validator.main(), 0)
+
+    def test_carousel_slide_sequence_must_be_contiguous(self):
+        rows = self.registry_rows()
+        second = dict(rows[0], asset_id="asset-0002", asset_path="01-products/carousels/sample/03-last.png", slide_order="3")
+        rows.append(second)
+        (self.products / "carousels" / "sample" / "03-last.png").write_bytes(b"second-image")
+        self.write_rows(self.registry, self.product_fields, rows)
+        self.assertEqual(validator.main(), 1)
+
+    def test_publication_must_reference_existing_product_version(self):
+        publication = {
+            "publication_record_id": "pub-0001",
+            "product_id": "sample-carousel",
+            "product_version": "2.0",
+            "platform": "instagram",
+            "publication_id": "ig-123",
+            "publication_url": "https://instagram.com/p/example",
+            "published_at": "2026-12-02T10:00:00Z",
+            "publication_status": "PUBLISHED",
+            "notes": "",
+        }
+        self.write_rows(self.publications, self.publication_fields, [publication])
+        self.assertEqual(validator.main(), 1)
+
+    def test_impossible_calendar_date_fails(self):
+        rows = self.registry_rows()
+        rows[0]["created_at"] = "2026-02-31"
+        self.write_rows(self.registry, self.product_fields, rows)
+        self.assertEqual(validator.main(), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
