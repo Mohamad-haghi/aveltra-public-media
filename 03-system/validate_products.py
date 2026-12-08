@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PRODUCT_ROOT = ROOT / "01-products"
 REGISTRY = PRODUCT_ROOT / "registry.csv"
 PUBLICATIONS = ROOT / "02-publication-records" / "publications.csv"
+APPROVALS = ROOT / "02-publication-records" / "release-approvals.csv"
 
 PRODUCT_FIELDS = {
     "product_id", "asset_id", "product_name", "product_type", "version",
@@ -26,6 +27,12 @@ PUBLICATION_FIELDS = {
     "publication_id", "publication_url", "published_at",
     "publication_status", "notes",
 }
+APPROVAL_FIELDS = {
+    "approval_id", "product_id", "product_version", "reviewer", "decision",
+    "visual_qc", "technical_qc", "factual_qc", "brand_qc", "rights_qc",
+    "privacy_qc", "evidence_ref", "approved_at", "notes",
+}
+QC_VALUES = {"PASS", "FAIL", "NA"}
 PRODUCT_TYPES = {"image", "reel", "story", "carousel"}
 RELEASE_STATES = {"RELEASED", "LEGACY_RELEASED"}
 PUBLICATION_STATES = {"DRAFT", "PUBLISHED", "FAILED", "REMOVED", "UNKNOWN"}
@@ -96,6 +103,35 @@ def main() -> int:
     errors.clear()
     warnings.clear()
     rows = read_csv(REGISTRY, PRODUCT_FIELDS)
+    approval_rows = read_csv(APPROVALS, APPROVAL_FIELDS)
+    approvals: dict[str, dict[str, str]] = {}
+    for line, approval in enumerate(approval_rows, start=2):
+        approval_id = (approval.get("approval_id") or "").strip()
+        if not approval_id or not ID_RE.fullmatch(approval_id):
+            error(f"approval line {line}: missing or invalid approval_id {approval_id}")
+        if approval_id in approvals:
+            error(f"approval line {line}: duplicate approval_id {approval_id}")
+        approvals[approval_id] = approval
+        if not (approval.get("product_id") or "").strip() or not (approval.get("product_version") or "").strip():
+            error(f"approval line {line}: product_id and product_version are required")
+        if not (approval.get("reviewer") or "").strip():
+            error(f"approval line {line}: reviewer is required")
+        if approval.get("decision", "").strip() not in {"APPROVED", "REJECTED", "REVOKED"}:
+            error(f"approval line {line}: invalid decision {approval.get(chr(100)+chr(101)+chr(99)+chr(105)+chr(115)+chr(105)+chr(111)+chr(110), '')}")
+        for field in ("visual_qc", "technical_qc", "factual_qc", "brand_qc", "rights_qc", "privacy_qc"):
+            if (approval.get(field) or "").strip() not in QC_VALUES:
+                error(f"approval line {line}: {field} must be PASS, FAIL or NA")
+        for field in ("visual_qc", "technical_qc", "brand_qc", "rights_qc"):
+            if (approval.get(field) or "").strip() != "PASS":
+                if approval.get("decision", "").strip() == "APPROVED":
+                    error(f"approval line {line}: APPROVED requires {field}=PASS")
+        if approval.get("decision", "").strip() == "APPROVED":
+            if approval.get("factual_qc", "").strip() not in {"PASS", "NA"} or approval.get("privacy_qc", "").strip() not in {"PASS", "NA"}:
+                error(f"approval line {line}: APPROVED requires factual_qc and privacy_qc to be PASS or justified NA")
+            if not (approval.get("evidence_ref") or "").strip():
+                error(f"approval line {line}: APPROVED requires evidence_ref")
+            if not valid_iso_date((approval.get("approved_at") or "").strip()):
+                error(f"approval line {line}: APPROVED requires a valid approved_at date/time")
     asset_ids: set[str] = set()
     asset_paths: set[str] = set()
     product_meta: dict[str, tuple[str, str]] = {}
@@ -161,6 +197,15 @@ def main() -> int:
             error(f"registry line {line}: new release cannot use the legacy approval marker")
         if release_status == "LEGACY_RELEASED" and not source_ref:
             error(f"registry line {line}: legacy release requires a migration source reference")
+        if release_status == "RELEASED":
+            approval = approvals.get(approval_ref)
+            if approval is None:
+                error(f"registry line {line}: RELEASED asset must reference an approval record: {approval_ref}")
+            else:
+                if approval.get("decision", "").strip() != "APPROVED":
+                    error(f"registry line {line}: approval record {approval_ref} is not APPROVED")
+                if (approval.get("product_id") or "").strip() != product_id or (approval.get("product_version") or "").strip() != version:
+                    error(f"registry line {line}: approval record {approval_ref} does not match product/version {product_id}/{version}")
 
         for date_field in ("created_at", "updated_at"):
             value = (row.get(date_field) or "").strip()
