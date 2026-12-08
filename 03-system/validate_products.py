@@ -35,8 +35,8 @@ EXTENSIONS = {
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 ASSET_ID_RE = re.compile(r"^asset-[0-9]{4,}$")
-VERSION_RE = re.compile(r"^[0-9]+\\.[0-9]+(?:\\.[0-9]+)?$")
-DATE_RE = re.compile(r"^\\d{4}-\\d{2}-\\d{2}(?:T[^\\s]+)?$")
+VERSION_RE = re.compile(r"^[0-9]+\.[0-9]+(?:\.[0-9]+)?$")
+DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}(?:T[^\s]+)?$")
 TYPE_PREFIXES = {
     "image": "01-products/images/",
     "reel": "01-products/reels/",
