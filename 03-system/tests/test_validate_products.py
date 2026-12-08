@@ -132,6 +132,22 @@ class ValidatorTests(unittest.TestCase):
         self.write_rows(self.approvals, self.approval_fields, approvals)
         self.assertEqual(validator.main(), 1)
 
+
+    def test_duplicate_approval_for_same_product_version_fails(self):
+        with self.approvals.open(newline="", encoding="utf-8") as handle:
+            approvals = list(csv.DictReader(handle))
+        duplicate = dict(approvals[0], approval_id="approval-456")
+        self.write_rows(self.approvals, self.approval_fields, approvals + [duplicate])
+        self.assertEqual(validator.main(), 1)
+
+    def test_approved_record_requires_reviewer_and_evidence(self):
+        with self.approvals.open(newline="", encoding="utf-8") as handle:
+            approvals = list(csv.DictReader(handle))
+        approvals[0]["reviewer"] = ""
+        approvals[0]["evidence_ref"] = ""
+        self.write_rows(self.approvals, self.approval_fields, approvals)
+        self.assertEqual(validator.main(), 1)
+
     def test_impossible_calendar_date_fails(self):
         rows = self.registry_rows()
         rows[0]["created_at"] = "2026-02-31"
