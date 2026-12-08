@@ -25,7 +25,7 @@ Required fields:
 - `version`: version of this product release; all files belonging to one version share this value.
 - `asset_path`: exact path to the file in this repository.
 - `release_status`: `RELEASED` or the migration-only `LEGACY_RELEASED`.
-- `approval_ref`: traceable approval record. The legacy marker is permitted only for migrated historical files.
+- `approval_ref`: ID of an `APPROVED` row in `02-publication-records/release-approvals.csv`. The legacy marker is permitted only for migrated historical files.
 - `source_ref`: provenance or migration reference when known; do not invent one. For legacy files, retain the exact previous path and source commit.
 - `created_at` and `updated_at`: valid ISO date or datetime values when known; leave blank when historical dates are unknown.
 - `slide_order`: positive integer for carousel slides; blank for other product types.
@@ -36,7 +36,9 @@ A carousel is one product version with multiple individually registered asset fi
 
 Assets migrated from the previous `01-approved-media/` collection are recorded as `LEGACY_RELEASED` with the historical approval marker `legacy-approved-exports`. This preserves the former repository's classification without claiming that a new, individually traceable approval record was found.
 
-New releases must use `RELEASED` and a traceable approval reference. The legacy marker must not be reused for new products.
+New releases must use `RELEASED` and a traceable approval reference. The referenced approval must match the exact `product_id` and `version`, and all mandatory quality gates must pass. The legacy marker must not be reused for new products.
+
+Before release, complete `00-governance/product-acceptance-checklist.md` and create one approval record per product version. Visual, technical, brand and rights checks must be `PASS`; factual and privacy checks may be `NA` only when genuinely not applicable and explained in the notes. Record the reviewer, evidence reference and approval date/time. The validator blocks a `RELEASED` product without a matching approved record.
 
 ## 5. Versioning and replacement
 
@@ -64,7 +66,7 @@ Automated validation must block:
 - Duplicate or non-contiguous carousel slide orders.
 - Publication records referencing unknown products or versions, invalid identifiers, platforms, URLs or publication states.
 
-Content quality, visual suitability, factual accuracy, brand consistency and permission to publish still require human review. The validator cannot make those judgments.
+Content quality, visual suitability, factual accuracy, brand consistency, licensing, consent and privacy still require human review. The validator checks the presence and consistency of the human decision; it does not inspect the media or independently prove that the decision is correct. The acceptance checklist is the operating guide.
 
 ## 8. Non-blocking observations
 
