@@ -7,7 +7,9 @@ import hashlib
 import re
 import sys
 from collections import defaultdict
+from datetime import date, datetime
 from pathlib import Path
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 PRODUCT_ROOT = ROOT / "01-products"
@@ -20,8 +22,9 @@ PRODUCT_FIELDS = {
     "created_at", "updated_at", "slide_order",
 }
 PUBLICATION_FIELDS = {
-    "publication_record_id", "product_id", "platform", "publication_id",
-    "publication_url", "published_at", "publication_status", "notes",
+    "publication_record_id", "product_id", "product_version", "platform",
+    "publication_id", "publication_url", "published_at",
+    "publication_status", "notes",
 }
 PRODUCT_TYPES = {"image", "reel", "story", "carousel"}
 RELEASE_STATES = {"RELEASED", "LEGACY_RELEASED"}
@@ -36,7 +39,7 @@ NAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 ASSET_ID_RE = re.compile(r"^asset-[0-9]{4,}$")
 VERSION_RE = re.compile(r"^[0-9]+\.[0-9]+(?:\.[0-9]+)?$")
-DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}(?:T[^\s]+)?$")
+PLATFORM_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 TYPE_PREFIXES = {
     "image": "01-products/images/",
     "reel": "01-products/reels/",
@@ -50,6 +53,18 @@ warnings: list[str] = []
 
 def error(message: str) -> None:
     errors.append(message)
+
+
+def valid_iso_date(value: str) -> bool:
+    """Accept a real ISO calendar date or ISO-8601 datetime."""
+    try:
+        if len(value) == 10:
+            date.fromisoformat(value)
+        else:
+            datetime.fromisoformat(value.replace("Z", "+00:00"))
+        return True
+    except ValueError:
+        return False
 
 
 def read_csv(path: Path, required: set[str]) -> list[dict[str, str]]:
@@ -78,11 +93,15 @@ def safe_repo_path(value: str) -> Path | None:
 
 
 def main() -> int:
+    errors.clear()
+    warnings.clear()
     rows = read_csv(REGISTRY, PRODUCT_FIELDS)
     asset_ids: set[str] = set()
     asset_paths: set[str] = set()
-    product_meta: dict[str, tuple[str, str, str, str]] = {}
-    carousel_orders: dict[str, set[int]] = defaultdict(set)
+    product_meta: dict[str, tuple[str, str]] = {}
+    version_meta: dict[tuple[str, str], tuple[str, str]] = {}
+    carousel_orders: dict[tuple[str, str], set[int]] = defaultdict(set)
+    product_versions: dict[str, set[str]] = defaultdict(set)
     product_ids: set[str] = set()
     hashes: dict[str, str] = {}
 
@@ -109,7 +128,10 @@ def main() -> int:
         if asset_id in asset_ids:
             error(f"registry line {line}: duplicate asset_id {asset_id}")
         asset_ids.add(asset_id)
-        product_ids.add(product_id)
+        if product_id:
+            product_ids.add(product_id)
+            if version:
+                product_versions[product_id].add(version)
 
         if asset_path in asset_paths:
             error(f"registry line {line}: duplicate asset_path {asset_path}")
@@ -142,13 +164,19 @@ def main() -> int:
 
         for date_field in ("created_at", "updated_at"):
             value = (row.get(date_field) or "").strip()
-            if value and not DATE_RE.fullmatch(value):
+            if value and not valid_iso_date(value):
                 error(f"registry line {line}: invalid {date_field} value {value}")
 
-        meta = (name, product_type, version, release_status + "|" + approval_ref)
-        previous = product_meta.setdefault(product_id, meta)
-        if previous != meta:
-            error(f"registry line {line}: inconsistent metadata for product_id {product_id}")
+        base_meta = (name, product_type)
+        previous = product_meta.setdefault(product_id, base_meta)
+        if previous != base_meta:
+            error(f"registry line {line}: inconsistent identity metadata for product_id {product_id}")
+
+        version_key = (product_id, version)
+        release_meta = (release_status, approval_ref)
+        previous_version_meta = version_meta.setdefault(version_key, release_meta)
+        if previous_version_meta != release_meta:
+            error(f"registry line {line}: inconsistent release metadata for {product_id} version {version}")
 
         if product_type == "carousel":
             try:
@@ -158,9 +186,9 @@ def main() -> int:
             except ValueError:
                 error(f"registry line {line}: carousel slide_order must be a positive integer")
             else:
-                if order in carousel_orders[product_id]:
-                    error(f"registry line {line}: duplicate carousel slide_order {order} for {product_id}")
-                carousel_orders[product_id].add(order)
+                if order in carousel_orders[version_key]:
+                    error(f"registry line {line}: duplicate carousel slide_order {order} for {product_id} version {version}")
+                carousel_orders[version_key].add(order)
         elif slide_order:
             error(f"registry line {line}: slide_order must be blank for non-carousel products")
 
@@ -173,6 +201,14 @@ def main() -> int:
                 warnings.append(f"byte-identical assets: {hashes[digest]} and {asset_path}")
             else:
                 hashes[digest] = asset_path
+
+    for (product_id, version), orders in carousel_orders.items():
+        expected = set(range(1, len(orders) + 1))
+        if orders != expected:
+            error(
+                f"carousel {product_id} version {version}: slide_order must be contiguous "
+                f"from 1 to {len(orders)}; found {sorted(orders)}"
+            )
 
     actual = {
         path.relative_to(ROOT).as_posix()
@@ -192,19 +228,26 @@ def main() -> int:
     for line, row in enumerate(publication_rows, start=2):
         record_id = (row.get("publication_record_id") or "").strip()
         product_id = (row.get("product_id") or "").strip()
+        product_version = (row.get("product_version") or "").strip()
         platform = (row.get("platform") or "").strip()
         state = (row.get("publication_status") or "").strip()
         publication_id = (row.get("publication_id") or "").strip()
         publication_url = (row.get("publication_url") or "").strip()
         published_at = (row.get("published_at") or "").strip()
 
-        if not record_id or not product_id or not platform:
-            error(f"publication line {line}: record ID, product ID and platform are required")
+        if not record_id or not product_id or not product_version or not platform:
+            error(f"publication line {line}: record ID, product ID, product version and platform are required")
+        if record_id and not ID_RE.fullmatch(record_id):
+            error(f"publication line {line}: invalid publication_record_id {record_id}")
+        if platform and not PLATFORM_RE.fullmatch(platform):
+            error(f"publication line {line}: invalid platform {platform}")
         if record_id in publication_ids:
             error(f"publication line {line}: duplicate publication_record_id {record_id}")
         publication_ids.add(record_id)
         if product_id not in product_ids:
             error(f"publication line {line}: unknown product_id {product_id}")
+        elif product_version not in product_versions[product_id]:
+            error(f"publication line {line}: unknown version {product_version} for product_id {product_id}")
         if state not in PUBLICATION_STATES:
             error(f"publication line {line}: invalid publication_status {state}")
         if publication_id:
@@ -212,7 +255,11 @@ def main() -> int:
             if platform_key in platform_publication_ids:
                 error(f"publication line {line}: duplicate platform publication ID {platform_key}")
             platform_publication_ids.add(platform_key)
-        if published_at and not DATE_RE.fullmatch(published_at):
+        if publication_url:
+            parsed_url = urlsplit(publication_url)
+            if parsed_url.scheme not in {"http", "https"} or not parsed_url.netloc:
+                error(f"publication line {line}: invalid publication_url {publication_url}")
+        if published_at and not valid_iso_date(published_at):
             error(f"publication line {line}: invalid published_at value {published_at}")
         if state == "PUBLISHED" and not (publication_id or publication_url):
             error(f"publication line {line}: PUBLISHED requires publication_id or publication_url")
