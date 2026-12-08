@@ -33,7 +33,16 @@ EXTENSIONS = {
     "carousel": {".png", ".jpg", ".jpeg", ".webp"},
 }
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
-DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}(?:T[^\s]+)?$")
+ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+ASSET_ID_RE = re.compile(r"^asset-[0-9]{4,}$")
+VERSION_RE = re.compile(r"^[0-9]+\\.[0-9]+(?:\\.[0-9]+)?$")
+DATE_RE = re.compile(r"^\\d{4}-\\d{2}-\\d{2}(?:T[^\\s]+)?$")
+TYPE_PREFIXES = {
+    "image": "01-products/images/",
+    "reel": "01-products/reels/",
+    "story": "01-products/stories/",
+    "carousel": "01-products/carousels/",
+}
 LEGACY_APPROVAL = "legacy-approved-exports"
 errors: list[str] = []
 warnings: list[str] = []
@@ -91,6 +100,12 @@ def main() -> int:
 
         if not product_id or not asset_id or not name or not version:
             error(f"registry line {line}: product identity, name and version are required")
+        if product_id and not ID_RE.fullmatch(product_id):
+            error(f"registry line {line}: invalid product_id {product_id}")
+        if asset_id and not ASSET_ID_RE.fullmatch(asset_id):
+            error(f"registry line {line}: invalid asset_id {asset_id}")
+        if version and not VERSION_RE.fullmatch(version):
+            error(f"registry line {line}: invalid version {version}")
         if asset_id in asset_ids:
             error(f"registry line {line}: duplicate asset_id {asset_id}")
         asset_ids.add(asset_id)
@@ -111,6 +126,8 @@ def main() -> int:
             error(f"registry line {line}: invalid product_type {product_type}")
         elif rel.suffix.lower() not in EXTENSIONS[product_type]:
             error(f"registry line {line}: extension does not match product_type: {asset_path}")
+        if product_type in TYPE_PREFIXES and not asset_path.startswith(TYPE_PREFIXES[product_type]):
+            error(f"registry line {line}: asset_path does not match product_type {product_type}: {asset_path}")
 
         if release_status not in RELEASE_STATES:
             error(f"registry line {line}: invalid release_status {release_status}")
@@ -120,6 +137,8 @@ def main() -> int:
             error(f"registry line {line}: legacy release must use {LEGACY_APPROVAL}")
         if release_status == "RELEASED" and approval_ref == LEGACY_APPROVAL:
             error(f"registry line {line}: new release cannot use the legacy approval marker")
+        if release_status == "LEGACY_RELEASED" and not source_ref:
+            error(f"registry line {line}: legacy release requires a migration source reference")
 
         for date_field in ("created_at", "updated_at"):
             value = (row.get(date_field) or "").strip()
@@ -169,6 +188,7 @@ def main() -> int:
 
     publication_rows = read_csv(PUBLICATIONS, PUBLICATION_FIELDS)
     publication_ids: set[str] = set()
+    platform_publication_ids: set[tuple[str, str]] = set()
     for line, row in enumerate(publication_rows, start=2):
         record_id = (row.get("publication_record_id") or "").strip()
         product_id = (row.get("product_id") or "").strip()
@@ -187,6 +207,13 @@ def main() -> int:
             error(f"publication line {line}: unknown product_id {product_id}")
         if state not in PUBLICATION_STATES:
             error(f"publication line {line}: invalid publication_status {state}")
+        if publication_id:
+            platform_key = (platform.lower(), publication_id)
+            if platform_key in platform_publication_ids:
+                error(f"publication line {line}: duplicate platform publication ID {platform_key}")
+            platform_publication_ids.add(platform_key)
+        if published_at and not DATE_RE.fullmatch(published_at):
+            error(f"publication line {line}: invalid published_at value {published_at}")
         if state == "PUBLISHED" and not (publication_id or publication_url):
             error(f"publication line {line}: PUBLISHED requires publication_id or publication_url")
         if state == "PUBLISHED" and not published_at:

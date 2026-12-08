@@ -7,7 +7,7 @@ Maintain one authoritative, public-facing library of AVELTRA media products that
 ## Responsibilities
 
 1. Store final public-release files.
-2. Maintain a product registry that identifies each product, its version, files and approval reference.
+2. Maintain a product registry that identifies each product, its version, files, approval reference and known provenance.
 3. Maintain a separate record of actual publications on external channels.
 4. Enforce the repository boundary through automated validation and human review.
 

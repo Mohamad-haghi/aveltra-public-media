@@ -26,7 +26,7 @@ Required fields:
 - `asset_path`: exact path to the file in this repository.
 - `release_status`: `RELEASED` or the migration-only `LEGACY_RELEASED`.
 - `approval_ref`: traceable approval record. The legacy marker is permitted only for migrated historical files.
-- `source_ref`: source-workspace reference when known; do not invent one.
+- `source_ref`: provenance or migration reference when known; do not invent one. For legacy files, retain the exact previous path and source commit.
 - `created_at` and `updated_at`: ISO date values when known; leave blank when historical dates are unknown.
 - `slide_order`: positive integer for carousel slides; blank for other product types.
 
