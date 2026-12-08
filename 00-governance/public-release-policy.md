@@ -18,19 +18,19 @@ Every file under `01-products/` must have exactly one row in `01-products/regist
 
 Required fields:
 
-- `product_id`: stable identifier shared by all files that make up one product.
+- `product_id`: stable identifier for the product across its versions.
 - `asset_id`: unique identifier for this individual file.
 - `product_name`: human-readable product name.
 - `product_type`: `image`, `reel`, `story` or `carousel`.
-- `version`: product version; released versions are immutable.
+- `version`: version of this product release; all files belonging to one version share this value.
 - `asset_path`: exact path to the file in this repository.
 - `release_status`: `RELEASED` or the migration-only `LEGACY_RELEASED`.
 - `approval_ref`: traceable approval record. The legacy marker is permitted only for migrated historical files.
 - `source_ref`: provenance or migration reference when known; do not invent one. For legacy files, retain the exact previous path and source commit.
-- `created_at` and `updated_at`: ISO date values when known; leave blank when historical dates are unknown.
+- `created_at` and `updated_at`: valid ISO date or datetime values when known; leave blank when historical dates are unknown.
 - `slide_order`: positive integer for carousel slides; blank for other product types.
 
-A carousel is one product with multiple individually registered asset files. Each slide must have a unique order within that product.
+A carousel is one product version with multiple individually registered asset files. Its slide order must be unique and contiguous from 1 to the number of slides.
 
 ## 4. Legacy classification
 
@@ -41,15 +41,15 @@ New releases must use `RELEASED` and a traceable approval reference. The legacy 
 ## 5. Versioning and replacement
 
 - Never silently replace a released file at the same path.
-- A content change creates a new version and new asset path.
-- Keep the prior version registered unless a documented retention decision authorizes removal.
-- A product may have several assets; all must share consistent product-level metadata.
+- A content change creates a new version and new asset paths; retain the stable `product_id`.
+- Every file within a product version must share the same product name, type, release status and approval reference.
+- Keep prior versions registered unless a documented retention decision authorizes removal.
 
 ## 6. Publication records
 
-Actual channel publications are recorded in `02-publication-records/publications.csv`. A publication record must refer to an existing `product_id`.
+Actual channel publications are recorded in `02-publication-records/publications.csv`. Each record identifies both `product_id` and `product_version`; both must exist in the product registry.
 
-A product's presence in the public library does not mean it has been published. Record `PUBLISHED` only after publication is verified. For a published record, include a publication identifier or URL and the publication date/time.
+A product's presence in the public library does not mean it has been published. Record `PUBLISHED` only after publication is verified. For a published record, include a publication identifier or valid HTTP(S) URL and the publication date/time.
 
 ## 7. Blocking controls
 
@@ -60,9 +60,9 @@ Automated validation must block:
 - Unknown product types or release statuses.
 - Missing approval references.
 - Invalid legacy classification.
-- Inconsistent metadata for files grouped under one product.
-- Duplicate carousel slide orders or missing slide orders.
-- Publication records referencing unknown products or invalid publication states.
+- Inconsistent product identity or release metadata within a product version.
+- Duplicate or non-contiguous carousel slide orders.
+- Publication records referencing unknown products or versions, invalid identifiers, platforms, URLs or publication states.
 
 Content quality, visual suitability, factual accuracy, brand consistency and permission to publish still require human review. The validator cannot make those judgments.
 
