@@ -1,39 +1,59 @@
 # AVELTRA Public Media
 
-Public delivery repository for final AVELTRA assets cleared for public exposure and external publishing.
+The official public library of AVELTRA media products that have been cleared for public release.
 
-This repository is **not** the production workspace. Do not store drafts, source projects, prompts, private client files, credentials, or unreviewed exports here.
+This repository is the **release and delivery layer**, not the production workspace. Editable projects, prompts, drafts, source files, experiments, internal research, private client material and credentials must remain outside this repository.
+
+## What belongs here
+
+- Final public-safe media products: images, Reels, Stories and carousels.
+- The product registry, which identifies every released asset, version and approval status.
+- Publication records, which document where and when a specific product version was actually published.
+- The minimum governance and validation code needed to protect this boundary.
+
+## Product lifecycle
+
+Private production workspace → quality review → explicit human approval for public release → product registry → public release in this repository → publishing draft → separate publication approval → publication record.
+
+**Public release is not the same as social publication.** An asset may be cleared for public hosting here while still unpublished on Instagram, Facebook or another channel.
 
 ## Repository map
 
 | Path | Responsibility |
 |---|---|
-| `00-governance/` | Public-media policy and release rules |
-| `01-approved-media/` | Final public-approved assets and mandatory registry |
-| `02-publishing-support/` | Tested publishing and Metricool procedures |
-| `03-test-evidence/` | Sanitized technical fixtures and proof notes only |
-| `04-system/` | Automated validation and repository guardrails |
-| `.github/workflows/` | Pull-request and main-branch validation |
+| `00-governance/` | Repository charter and public-release policy |
+| `01-products/` | Released products and the mandatory product registry |
+| `02-publication-records/` | Release approvals and evidence of actual channel publications |
+| `03-system/` | Product integrity validator and regression tests |
+| `.github/workflows/` | Automated validation on pull requests and main |
 
-## Release gate
+## Registry is mandatory
 
-Every file under `01-approved-media/` must be registered in `01-approved-media/registry.csv` with:
-- `status=APPROVED`
-- `public_release=true`
-- a non-empty `approval_ref`
-- a valid `asset_type`
+Every file under `01-products/` must have one row in `01-products/registry.csv`. The validator checks identity, paths, release status, approval references, product/version grouping, file presence, carousel sequence and publication-record consistency. Unregistered or missing product files block validation. New `RELEASED` products require a matching `APPROVED` row in `02-publication-records/release-approvals.csv`.
 
-GitHub Actions checks the registry against the actual files. Unregistered, missing, or non-approved assets fail validation.
+A product ID remains stable across versions. All files that make up one version share the same product ID and version number; each individual file has its own asset ID. Carousel slide numbering starts at 1 and must be contiguous.
 
-## Publishing
+Legacy files migrated from the former approved-media directory retain the explicit `LEGACY_RELEASED` classification. That label preserves historical classification; it does not invent a new approval record.
 
-- [GitHub public Raw URL → Metricool draft route](02-publishing-support/metricool/github-public-media-to-metricool.md)
-- [Direct ChatGPT attachment → Metricool draft route](02-publishing-support/metricool/proven-direct-metricool-draft-route.md)
+## Release approval
 
-All documented routes stage drafts only. Metricool must use `draft=true` and `autoPublish=false`. A separate explicit human approval is required before public publication.
+New products require one traceable approval record in `02-publication-records/release-approvals.csv`. Detailed product-specific checks are performed when the product is actually transferred into this repository; they are not a separate ongoing workflow here.
 
-## Operating rule
+## Publication records
 
-Private production workspace → quality review → human approval → registry entry → public approved-media → Metricool draft → separate publication approval.
+A registry entry proves that an asset version is released to this public library. It does **not** prove that the asset was posted to a social channel. Actual publications belong in `02-publication-records/publications.csv` and must identify the exact product version.
 
-Read [the public-media policy](00-governance/public-media-policy.md) before adding or moving files.
+## Operating rules
+
+- Work on a named branch and submit a reviewable pull request.
+- Do not add a product before its release approval is traceable.
+- Do not overwrite a released product in place; create a new version and preserve the previous record.
+- Keep publication approval separate from public-release approval.
+- Do not store credentials, access tokens, private client data or production source files.
+- Keep one authoritative record for each product version and each publication.
+
+See [the repository charter](00-governance/repository-charter.md) and [the public-release policy](00-governance/public-release-policy.md).
+
+## Controlled migration hold
+
+`90-migration-hold/` contains historical publishing-route notes and sanitized test fixtures from the repository's previous role. They are **not products and not active operating instructions**. They are retained temporarily because the intended private production-repository destination has not yet been confirmed. Do not add new files there; migrate or retire this material in a separately reviewed change.

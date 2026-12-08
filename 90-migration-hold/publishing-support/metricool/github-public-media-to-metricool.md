@@ -2,7 +2,7 @@
 
 **Status:** End-to-end media transfer and draft creation proven on 2026-12-04.  
 **Historical test branch:** `test/metricool-transfer-e2e-2026-12-04`  
-**Sanitized fixture retained at:** `03-test-evidence/aveltra-github-bridge-fixture.jpg`
+**Sanitized fixture retained at:** `90-migration-hold/test-evidence/aveltra-github-bridge-fixture.jpg`
 
 ## End-to-end procedure
 

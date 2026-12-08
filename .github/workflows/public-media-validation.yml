@@ -1,4 +1,4 @@
-name: Public media boundary
+name: Product integrity
 
 on:
   pull_request:
@@ -10,10 +10,14 @@ permissions:
   contents: read
 
 jobs:
-  validate-public-media:
+  validate-products:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Validate approved public media
-        run: python3 04-system/validate_public_media.py
+      - name: Check validator syntax
+        run: python3 -m py_compile 03-system/validate_products.py
+      - name: Run validator regression tests
+        run: python3 -m unittest discover -s 03-system/tests -v
+      - name: Validate product registry and publication records
+        run: python3 03-system/validate_products.py
