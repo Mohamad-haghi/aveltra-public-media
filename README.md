@@ -7,8 +7,8 @@ This repository is the **release and delivery layer**, not the production worksp
 ## What belongs here
 
 - Final public-safe media products: images, Reels, Stories and carousels.
-- The product registry, which identifies every released asset and its approval status.
-- Publication records, which document where and when a product was actually published.
+- The product registry, which identifies every released asset, version and approval status.
+- Publication records, which document where and when a specific product version was actually published.
 - The minimum governance and validation code needed to protect this boundary.
 
 ## Product lifecycle
@@ -24,18 +24,20 @@ Private production workspace → quality review → explicit human approval for 
 | `00-governance/` | Repository charter and public-release policy |
 | `01-products/` | Released products and the mandatory product registry |
 | `02-publication-records/` | Evidence of actual channel publications |
-| `03-system/` | Product integrity validator |
+| `03-system/` | Product integrity validator and regression tests |
 | `.github/workflows/` | Automated validation on pull requests and main |
 
 ## Registry is mandatory
 
-Every file under `01-products/` must have one row in `01-products/registry.csv`. The validator checks identity, paths, release status, approval references, product grouping, file presence and publication-record consistency. Unregistered or missing product files block validation.
+Every file under `01-products/` must have one row in `01-products/registry.csv`. The validator checks identity, paths, release status, approval references, product/version grouping, file presence, carousel sequence and publication-record consistency. Unregistered or missing product files block validation.
+
+A product ID remains stable across versions. All files that make up one version share the same product ID and version number; each individual file has its own asset ID. Carousel slide numbering starts at 1 and must be contiguous.
 
 Legacy files migrated from the former approved-media directory retain the explicit `LEGACY_RELEASED` classification. That label preserves historical classification; it does not invent a new approval record.
 
 ## Publication records
 
-A registry entry proves that an asset is released to this public library. It does **not** prove that the asset was posted to a social channel. Actual publications belong in `02-publication-records/publications.csv`.
+A registry entry proves that an asset version is released to this public library. It does **not** prove that the asset was posted to a social channel. Actual publications belong in `02-publication-records/publications.csv` and must identify the exact product version.
 
 ## Operating rules
 
@@ -44,7 +46,7 @@ A registry entry proves that an asset is released to this public library. It doe
 - Do not overwrite a released product in place; create a new version and preserve the previous record.
 - Keep publication approval separate from public-release approval.
 - Do not store credentials, access tokens, private client data or production source files.
-- Keep one authoritative record for each product and each publication.
+- Keep one authoritative record for each product version and each publication.
 
 See [the repository charter](00-governance/repository-charter.md) and [the public-release policy](00-governance/public-release-policy.md).
 
