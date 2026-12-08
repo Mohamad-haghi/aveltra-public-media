@@ -21,10 +21,16 @@ class ValidatorTests(unittest.TestCase):
         (self.root / "02-publication-records").mkdir()
         self.registry = self.products / "registry.csv"
         self.publications = self.root / "02-publication-records" / "publications.csv"
+        self.approvals = self.root / "02-publication-records" / "release-approvals.csv"
         self.product_fields = [
             "product_id", "asset_id", "product_name", "product_type", "version",
             "asset_path", "release_status", "approval_ref", "source_ref",
             "created_at", "updated_at", "slide_order",
+        ]
+        self.approval_fields = [
+            "approval_id", "product_id", "product_version", "reviewer", "decision",
+            "visual_qc", "technical_qc", "factual_qc", "brand_qc", "rights_qc",
+            "privacy_qc", "evidence_ref", "approved_at", "notes",
         ]
         self.publication_fields = [
             "publication_record_id", "product_id", "product_version", "platform",
@@ -47,11 +53,20 @@ class ValidatorTests(unittest.TestCase):
         (self.products / "carousels" / "sample").mkdir(parents=True)
         (self.products / "carousels" / "sample" / "01-cover.png").write_bytes(b"test-image")
         self.write_rows(self.publications, self.publication_fields, [])
+        self.write_rows(self.approvals, self.approval_fields, [{
+            "approval_id": "approval-123", "product_id": "sample-carousel",
+            "product_version": "1.0", "reviewer": "reviewer-1", "decision": "APPROVED",
+            "visual_qc": "PASS", "technical_qc": "PASS", "factual_qc": "NA",
+            "brand_qc": "PASS", "rights_qc": "PASS", "privacy_qc": "NA",
+            "evidence_ref": "review-notes-001", "approved_at": "2026-12-01T10:00:00Z",
+            "notes": "No factual claims; no people or personal data.",
+        }])
         self.patches = [
             patch.object(validator, "ROOT", self.root),
             patch.object(validator, "PRODUCT_ROOT", self.products),
             patch.object(validator, "REGISTRY", self.registry),
             patch.object(validator, "PUBLICATIONS", self.publications),
+            patch.object(validator, "APPROVALS", self.approvals),
         ]
         for item in self.patches:
             item.start()
@@ -96,6 +111,25 @@ class ValidatorTests(unittest.TestCase):
             "notes": "",
         }
         self.write_rows(self.publications, self.publication_fields, [publication])
+        self.assertEqual(validator.main(), 1)
+
+
+    def test_released_product_without_approval_record_fails(self):
+        self.write_rows(self.approvals, self.approval_fields, [])
+        self.assertEqual(validator.main(), 1)
+
+    def test_approval_with_failed_rights_check_cannot_be_approved(self):
+        with self.approvals.open(newline="", encoding="utf-8") as handle:
+            approvals = list(csv.DictReader(handle))
+        approvals[0]["rights_qc"] = "FAIL"
+        self.write_rows(self.approvals, self.approval_fields, approvals)
+        self.assertEqual(validator.main(), 1)
+
+    def test_not_applicable_check_requires_reason(self):
+        with self.approvals.open(newline="", encoding="utf-8") as handle:
+            approvals = list(csv.DictReader(handle))
+        approvals[0]["notes"] = ""
+        self.write_rows(self.approvals, self.approval_fields, approvals)
         self.assertEqual(validator.main(), 1)
 
     def test_impossible_calendar_date_fails(self):
