@@ -23,17 +23,21 @@ Private production workspace → quality review → explicit human approval for 
 |---|---|
 | `00-governance/` | Repository charter and public-release policy |
 | `01-products/` | Released products and the mandatory product registry |
-| `02-publication-records/` | Evidence of actual channel publications |
+| `02-publication-records/` | Release approvals and evidence of actual channel publications |
 | `03-system/` | Product integrity validator and regression tests |
 | `.github/workflows/` | Automated validation on pull requests and main |
 
 ## Registry is mandatory
 
-Every file under `01-products/` must have one row in `01-products/registry.csv`. The validator checks identity, paths, release status, approval references, product/version grouping, file presence, carousel sequence and publication-record consistency. Unregistered or missing product files block validation.
+Every file under `01-products/` must have one row in `01-products/registry.csv`. The validator checks identity, paths, release status, approval references, product/version grouping, file presence, carousel sequence, human release-approval records and publication-record consistency. Unregistered or missing product files block validation. New `RELEASED` products require a matching `APPROVED` row in `02-publication-records/release-approvals.csv`.
 
 A product ID remains stable across versions. All files that make up one version share the same product ID and version number; each individual file has its own asset ID. Carousel slide numbering starts at 1 and must be contiguous.
 
 Legacy files migrated from the former approved-media directory retain the explicit `LEGACY_RELEASED` classification. That label preserves historical classification; it does not invent a new approval record.
+
+## Human quality and release approval
+
+Before a new product version is released, complete [the product acceptance checklist](00-governance/product-acceptance-checklist.md) and add one approval row to `02-publication-records/release-approvals.csv`. This records visual, technical, factual, brand, rights and privacy checks, reviewer, evidence reference and approval time. The automated validator checks the record and blocks releases without a matching approval. It does not judge the media itself; the checklist remains a human responsibility.
 
 ## Publication records
 
