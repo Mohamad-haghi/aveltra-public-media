@@ -13,13 +13,14 @@ The canonical repository map and lifecycle boundaries are documented in [AVELTRA
 ## What belongs here
 
 - Final public-safe media products: images, Reels, Stories and carousels.
-- The product registry, which identifies every released asset, version and approval status.
+- The product registry, which identifies every released asset, version and release classification.
+- Release-approval records for new products.
 - Publication records, which document where and when a specific product version was actually published.
 - The minimum governance and validation code needed to protect this boundary.
 
 ## Product lifecycle
 
-Private production workspace → quality review → explicit human approval for public release → product registry → public release in this repository → publishing draft → separate publication approval → publication record.
+Private production workspace → quality review → explicit human approval for public release → product registry → public release in this repository → optional publishing draft → separate channel-publication approval → publication record.
 
 **Public release is not the same as social publication.** An asset may be cleared for public hosting here while still unpublished on Instagram, Facebook or another channel.
 
@@ -39,24 +40,29 @@ Every file under `01-products/` must have one row in `01-products/registry.csv`.
 
 A product ID remains stable across versions. All files that make up one version share the same product ID and version number; each individual file has its own asset ID. Carousel slide numbering starts at 1 and must be contiguous.
 
-Legacy files migrated from the former approved-media directory retain the explicit `LEGACY_RELEASED` classification. That label preserves historical classification; it does not invent a new approval record.
+Legacy files migrated from the former approved-media directory retain the explicit `LEGACY_RELEASED` classification. That label preserves historical classification; it does not invent a new approval record or claim that a new release review was performed during migration.
 
 ## Release approval
 
-New products require one traceable approval record in `02-publication-records/release-approvals.csv`. Detailed product-specific checks are performed when the product is actually transferred into this repository; they are not a separate ongoing workflow here.
+New products require one traceable approval record in `02-publication-records/release-approvals.csv`. Product-specific checks are performed when the product is transferred into this repository. A successful validator run confirms repository integrity, not visual quality, rights clearance, factual accuracy, or owner approval.
 
 ## Publication records
 
 A registry entry proves that an asset version is released to this public library. It does **not** prove that the asset was posted to a social channel. Actual publications belong in `02-publication-records/publications.csv` and must identify the exact product version.
+
+## Publishing integration boundary
+
+The Metricool procedures are documented centrally in [Shared Foundation](https://github.com/Mohamad-haghi/aveltra-shared-foundation/tree/main/integrations/metricool). Two draft-staging routes have been tested for **Instagram Story images only**: direct ChatGPT attachment and an approved Public Media asset supplied through a GitHub Raw URL. Both used draft staging with auto-publishing disabled.
+
+These tests do not establish support for Reel video, feed carousels, multi-frame Stories, unattended scheduling, or automatic public publishing. This repository's validation workflow does not connect to Metricool and does not publish to social channels. Credentials and connected-account state are never stored here.
 
 ## Operating rules
 
 - Work on a named branch and submit a reviewable pull request.
 - Do not add a product before its release approval is traceable.
 - Do not overwrite a released product in place; create a new version and preserve the previous record.
-- Keep publication approval separate from public-release approval.
+- Keep public-release approval separate from channel-publication approval.
 - Do not store credentials, access tokens, private client data or production source files.
-- Keep one authoritative record for each product version and each publication.
+- Keep one authoritative record for each product version and each actual publication.
 
 See [the repository charter](00-governance/repository-charter.md) and [the public-release policy](00-governance/public-release-policy.md).
-
