@@ -60,6 +60,3 @@ A registry entry proves that an asset version is released to this public library
 
 See [the repository charter](00-governance/repository-charter.md) and [the public-release policy](00-governance/public-release-policy.md).
 
-## Controlled migration hold
-
-`90-migration-hold/` contains historical publishing-route notes and sanitized test fixtures from the repository's previous role. They are **not products and not active operating instructions**. They are retained temporarily because the intended private production-repository destination has not yet been confirmed. Do not add new files there; migrate or retire this material in a separately reviewed change.
