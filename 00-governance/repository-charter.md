@@ -19,7 +19,9 @@ The following belong in the private production workspace or another designated r
 - Prompts, generation recipes, templates and automation code.
 - Drafts, rejected variants and unapproved content.
 - Internal research, client-private information and credentials.
-- Operational publishing procedures and technical test fixtures, except for the explicitly temporary migration hold.
+- Operational publishing procedures and technical test fixtures; these are maintained in the relevant private repository, with cross-repository procedures owned by Shared Foundation.
+
+The former temporary migration-hold area has been retired. It is not an exception to this repository boundary.
 
 ## Relationship to other AVELTRA workspaces
 
