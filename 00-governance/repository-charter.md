@@ -2,7 +2,7 @@
 
 ## Mission
 
-Maintain one authoritative, public-facing library of AVELTRA media products that have passed quality review and have explicit permission for public release.
+Maintain one authoritative, public-facing library of AVELTRA media products that have passed the applicable quality checks and are covered by either a product-specific approval or the owner's standing Public Media transfer authorization.
 
 ## Responsibilities
 
@@ -25,7 +25,7 @@ The former temporary migration-hold area has been retired. It is not an exceptio
 
 ## Relationship to other AVELTRA workspaces
 
-The private production workspace creates and reviews content. This repository receives only the approved public-release output. Publication tools consume released assets or separately supplied approved attachments. The destination platform's publication state is recorded here only after it is confirmed.
+The private production workspace creates and reviews content. For Instagram Feed single-image assets, the owner's upload to the private inbox is the per-image approval signal; after automated QC, standing owner authorization permits transfer here without another approval. Other media types retain their existing product-specific release approval until migrated. Publication tools consume released assets or separately supplied approved attachments. The destination platform's publication state is recorded here only after it is confirmed. No repository transfer authorizes social-channel scheduling or publication.
 
 This repository does not own production workflows, client work, marketing strategy or research.
 
@@ -41,4 +41,4 @@ All changes must use a named branch and a pull request. The product integrity wo
 
 ## Definition of done
 
-The repository is healthy when every product file is registered, every release has a traceable approval reference, every publication record refers to a known product, automated checks pass, and no production-only or private material is introduced.
+The repository is healthy when every product file is registered, every release has a traceable applicable authorization reference (per-product approval or standing authorization marker within its defined scope), every publication record refers to a known product, automated checks pass, and no production-only or private material is introduced.
