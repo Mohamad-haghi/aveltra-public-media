@@ -34,7 +34,8 @@ APPROVAL_FIELDS = {
 }
 QC_VALUES = {"PASS", "FAIL", "NA"}
 PRODUCT_TYPES = {"image", "reel", "story", "carousel"}
-RELEASE_STATES = {"RELEASED", "LEGACY_RELEASED"}
+RELEASE_STATES = {"RELEASED", "LEGACY_RELEASED", "STANDING_AUTHORIZED_RELEASE"}
+STANDING_AUTHORIZATION = "standing-owner-authorization-v1"
 PUBLICATION_STATES = {"DRAFT", "PUBLISHED", "FAILED", "REMOVED", "UNKNOWN"}
 EXTENSIONS = {
     "image": {".png", ".jpg", ".jpeg", ".webp"},
@@ -213,10 +214,17 @@ def main() -> int:
             error(f"registry line {line}: missing approval_ref for {asset_path}")
         if release_status == "LEGACY_RELEASED" and approval_ref != LEGACY_APPROVAL:
             error(f"registry line {line}: legacy release must use {LEGACY_APPROVAL}")
-        if release_status == "RELEASED" and approval_ref == LEGACY_APPROVAL:
-            error(f"registry line {line}: new release cannot use the legacy approval marker")
+        if release_status == "RELEASED" and approval_ref in {LEGACY_APPROVAL, STANDING_AUTHORIZATION}:
+            error(f"registry line {line}: RELEASED requires a product-specific approval reference")
         if release_status == "LEGACY_RELEASED" and not source_ref:
             error(f"registry line {line}: legacy release requires a migration source reference")
+        if release_status == "STANDING_AUTHORIZED_RELEASE":
+            if approval_ref != STANDING_AUTHORIZATION:
+                error(f"registry line {line}: standing-authorized release must use {STANDING_AUTHORIZATION}")
+            if product_type != "image" or not asset_path.startswith("01-products/images/instagram/"):
+                error(f"registry line {line}: standing authorization is limited to Instagram Feed image assets")
+            if not source_ref.startswith("aveltra-media:"):
+                error(f"registry line {line}: standing-authorized release requires private source provenance")
         if release_status == "RELEASED":
             approval = approvals.get(approval_ref)
             if approval is None:
