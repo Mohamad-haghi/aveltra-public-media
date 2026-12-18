@@ -20,7 +20,7 @@ The canonical repository map and lifecycle boundaries are documented in [AVELTRA
 
 ## Product lifecycle
 
-Private production workspace → quality review → explicit human approval for public release → product registry → public release in this repository → optional publishing draft → separate channel-publication approval → publication record.
+Private production workspace → owner-approved upload to private inbox → automated QC → standing owner-authorized Public Media transfer for Instagram Feed images → product registry → Metricool Draft → separate owner approval for channel and time → manual channel publication → publication record.
 
 **Public release is not the same as social publication.** An asset may be cleared for public hosting here while still unpublished on Instagram, Facebook or another channel.
 
@@ -36,7 +36,7 @@ Private production workspace → quality review → explicit human approval for 
 
 ## Registry is mandatory
 
-Every file under `01-products/` must have one row in `01-products/registry.csv`. The validator checks identity, paths, release status, approval references, product/version grouping, file presence, carousel sequence and publication-record consistency. Unregistered or missing product files block validation. New `RELEASED` products require a matching `APPROVED` row in `02-publication-records/release-approvals.csv`.
+Every file under `01-products/` must have one row in `01-products/registry.csv`. The validator checks identity, paths, release status, approval references, product/version grouping, file presence, carousel sequence and publication-record consistency. Unregistered or missing product files block validation. For the Instagram Feed single-image pipeline, new releases use the standing authorization marker `standing-owner-authorization-v1` after the owner has uploaded the image to the private inbox and automated QC passes. No per-image release-approval row is created. Other media types continue to follow their existing per-product approval contract until separately migrated.
 
 A product ID remains stable across versions. All files that make up one version share the same product ID and version number; each individual file has its own asset ID. Carousel slide numbering starts at 1 and must be contiguous.
 
@@ -44,7 +44,7 @@ Legacy files migrated from the former approved-media directory retain the explic
 
 ## Release approval
 
-New products require one traceable approval record in `02-publication-records/release-approvals.csv`. Product-specific checks are performed when the product is transferred into this repository. A successful validator run confirms repository integrity, not visual quality, rights clearance, factual accuracy, or owner approval.
+New products outside the standing-authorized Instagram Feed image scope require one traceable approval record in `02-publication-records/release-approvals.csv`. Instagram Feed single-image releases entering through the owner-controlled private inbox use `standing-owner-authorization-v1`; source provenance, SHA-256, automated technical/brand/rights/privacy checks and the owner-upload event are recorded instead. A successful validator run confirms repository integrity, not visual quality, rights clearance, factual accuracy or owner approval. A successful validator run confirms repository integrity, not visual quality, rights clearance, factual accuracy, or owner approval.
 
 ## Publication records
 
@@ -59,9 +59,9 @@ These tests do not establish support for Reel video, feed carousels, multi-frame
 ## Operating rules
 
 - Work on a named branch and submit a reviewable pull request.
-- Do not add a product before its release approval is traceable.
+- Do not add a product before its applicable release authorization is traceable: a per-product approval for other formats, or `standing-owner-authorization-v1` for the owner-uploaded Instagram Feed image route.
 - Do not overwrite a released product in place; create a new version and preserve the previous record.
-- Keep public-release approval separate from channel-publication approval.
+- Keep standing Public Media transfer authorization separate from channel-publication approval. Presence in this repository never authorizes Instagram/Facebook scheduling or publication.
 - Do not store credentials, access tokens, private client data or production source files.
 - Keep one authoritative record for each product version and each actual publication.
 
