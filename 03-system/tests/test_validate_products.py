@@ -129,6 +129,7 @@ class ValidatorTests(unittest.TestCase):
             "asset_path": "01-products/images/instagram/sample-feed.png",
             "release_status": "STANDING_AUTHORIZED_RELEASE",
             "approval_ref": validator.STANDING_AUTHORIZATION,
+            "source_ref": "aveltra-media:review-run/image.png@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa#sha256:" + ("b" * 64),
             "slide_order": "",
         })
         self.write_rows(self.registry, self.product_fields, rows)
@@ -155,6 +156,7 @@ class ValidatorTests(unittest.TestCase):
             "asset_path": "01-products/images/instagram/sample-feed.png",
             "release_status": "STANDING_AUTHORIZED_RELEASE",
             "approval_ref": "not-the-standing-policy",
+            "source_ref": "aveltra-media:review-run/image.png@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa#sha256:" + ("b" * 64),
             "slide_order": "",
         })
         self.write_rows(self.registry, self.product_fields, rows)
