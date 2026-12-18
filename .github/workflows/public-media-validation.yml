@@ -23,9 +23,17 @@ jobs:
       - name: Validate product registry and publication records
         run: python3 03-system/validate_products.py
 
-      - name: Auto-merge validated standing-authorized transfer
-        if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'transfer/')
+
+  auto-merge-standing-transfer:
+    needs: validate-products
+    if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'transfer/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Merge validated transfer PR under standing owner authorization
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: gh pr merge "$PR_NUMBER" --squash --auto --delete-branch
+        run: gh pr merge "$PR_NUMBER" --squash --delete-branch
