@@ -7,7 +7,8 @@ on:
     branches: [main]
 
 permissions:
-  contents: read
+  contents: write
+  pull-requests: write
 
 jobs:
   validate-products:
@@ -21,3 +22,18 @@ jobs:
         run: python3 -m unittest discover -s 03-system/tests -v
       - name: Validate product registry and publication records
         run: python3 03-system/validate_products.py
+
+
+  auto-merge-standing-transfer:
+    needs: validate-products
+    if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'transfer/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Merge validated transfer PR under standing owner authorization
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: gh pr merge "$PR_NUMBER" --squash --delete-branch

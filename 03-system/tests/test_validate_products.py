@@ -118,6 +118,51 @@ class ValidatorTests(unittest.TestCase):
         self.write_rows(self.approvals, self.approval_fields, [])
         self.assertEqual(validator.main(), 1)
 
+    def test_standing_authorized_instagram_image_passes_without_per_asset_approval(self):
+        rows = self.registry_rows()
+        old_path = self.products / "carousels" / "sample" / "01-cover.png"
+        old_path.unlink()
+        (self.products / "images" / "instagram").mkdir(parents=True)
+        (self.products / "images" / "instagram" / "sample-feed.png").write_bytes(b"feed-image")
+        rows[0].update({
+            "product_type": "image",
+            "asset_path": "01-products/images/instagram/sample-feed.png",
+            "release_status": "STANDING_AUTHORIZED_RELEASE",
+            "approval_ref": validator.STANDING_AUTHORIZATION,
+            "source_ref": "aveltra-media:review-run/image.png@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa#sha256:" + ("b" * 64),
+            "slide_order": "",
+        })
+        self.write_rows(self.registry, self.product_fields, rows)
+        self.write_rows(self.approvals, self.approval_fields, [])
+        self.assertEqual(validator.main(), 0)
+
+    def test_standing_authorization_is_restricted_to_instagram_images(self):
+        rows = self.registry_rows()
+        rows[0].update({
+            "release_status": "STANDING_AUTHORIZED_RELEASE",
+            "approval_ref": validator.STANDING_AUTHORIZATION,
+        })
+        self.write_rows(self.registry, self.product_fields, rows)
+        self.assertEqual(validator.main(), 1)
+
+    def test_standing_authorization_requires_exact_policy_marker(self):
+        rows = self.registry_rows()
+        old_path = self.products / "carousels" / "sample" / "01-cover.png"
+        old_path.unlink()
+        (self.products / "images" / "instagram").mkdir(parents=True)
+        (self.products / "images" / "instagram" / "sample-feed.png").write_bytes(b"feed-image")
+        rows[0].update({
+            "product_type": "image",
+            "asset_path": "01-products/images/instagram/sample-feed.png",
+            "release_status": "STANDING_AUTHORIZED_RELEASE",
+            "approval_ref": "not-the-standing-policy",
+            "source_ref": "aveltra-media:review-run/image.png@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa#sha256:" + ("b" * 64),
+            "slide_order": "",
+        })
+        self.write_rows(self.registry, self.product_fields, rows)
+        self.write_rows(self.approvals, self.approval_fields, [])
+        self.assertEqual(validator.main(), 1)
+
     def test_approval_with_failed_rights_check_cannot_be_approved(self):
         with self.approvals.open(newline="", encoding="utf-8") as handle:
             approvals = list(csv.DictReader(handle))
