@@ -23,7 +23,6 @@ jobs:
       - name: Validate product registry and publication records
         run: python3 03-system/validate_products.py
 
-
   auto-merge-standing-transfer:
     needs: validate-products
     if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'transfer/')
@@ -36,4 +35,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: gh pr merge "$PR_NUMBER" --squash --delete-branch
+          REPOSITORY: ${{ github.repository }}
+        run: gh api --method PUT "repos/$REPOSITORY/pulls/$PR_NUMBER/merge" -f merge_method=squash
