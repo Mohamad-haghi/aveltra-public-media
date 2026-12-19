@@ -5,6 +5,9 @@
 
 **قانون مشترک ضدبی‌نظمی:** [قانون کامل در Shared Foundation](https://github.com/Mohamad-haghi/aveltra-shared-foundation/blob/main/governance/AVELTRA-ANTI-DISORDER-LAW.md)
 
+
+**قانون اجباری Lovable:** پیش از هر کار مرتبط با Lovable، [سیاست سراسری مصرف اعتبار Lovable در Shared Foundation](https://github.com/Mohamad-haghi/aveltra-shared-foundation/blob/main/integrations/lovable/LOVABLE-CREDITS-POLICY.md) و [وضعیت جاری Lovable](https://github.com/Mohamad-haghi/aveltra-shared-foundation/blob/main/integrations/lovable/LOVABLE-STATUS.md) را بخوان. اعتبار Lovable فقط برای تولید واقعی رسانه است؛ ثبت وضعیت، مستندسازی، بررسی معمولی، هماهنگی یا اتصال اداری به Agent ممنوع است.
+
 ## قواعد اجرایی کوتاه
 - کار عادی و کم‌خطر را در محدوده درخواست ادامه بده؛ این دستورالعمل نباید مانع پیشرفت شود.
 - قبل از تغییر، نسخه و وضعیت فعلی مورد مرتبط را بررسی کن؛ به حدس یا حافظه اکتفا نکن.
