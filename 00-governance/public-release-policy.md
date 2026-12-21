@@ -40,7 +40,7 @@ For Carousel, Story, Reel, and any other family not covered by the Feed standing
 
 This rule implements the no-duplicate-approval lifecycle in the unified plan; it does not lower the required release checks.
 
-#**Validator compatibility gate:** The current validator requires `visual_qc=PASS` for an `APPROVED` product-specific release row. That legacy field cannot be used to imply human visual review when no post-render review occurred. Before enabling non-Feed automated release, update and test the validator/record contract to allow `visual_qc=NA` with an explicit reason and require a separate machine-verifiable visual/brand QC receipt. Until then, non-Feed automated transfer is blocked. Never write a fabricated PASS or reviewer.
+## Validator compatibility gate:** The current validator requires `visual_qc=PASS` for an `APPROVED` product-specific release row. That legacy field cannot be used to imply human visual review when no post-render review occurred. Before enabling non-Feed automated release, update and test the validator/record contract to allow `visual_qc=NA` with an explicit reason and require a separate machine-verifiable visual/brand QC receipt. Until then, non-Feed automated transfer is blocked. Never write a fabricated PASS or reviewer.
 
 ## C. Historical migrated products
 
