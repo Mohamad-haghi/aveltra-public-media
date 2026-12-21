@@ -25,6 +25,8 @@ Every file under `01-products/` must have one row in `01-products/registry.csv`.
 - Missing or unverifiable authorization, provenance, rights, privacy or technical evidence blocks transfer.
 - Legacy migrated files retain `LEGACY_RELEASED`; do not infer a new approval from that historical classification.
 
+**Validator compatibility gate:** The current validator requires `visual_qc=PASS` for an `APPROVED` product-specific release row. That legacy field cannot be used to imply human visual review when no post-render review occurred. Before enabling non-Feed automated release, update and test the validator/record contract to allow `visual_qc=NA` with an explicit reason and require a separate machine-verifiable visual/brand QC receipt. Until then, non-Feed automated transfer is blocked. Never write a fabricated PASS or reviewer.
+
 ## Publication boundary
 
 Presence in Public Media means the product is released for public hosting; it does not mean it was published on Instagram/Facebook.
