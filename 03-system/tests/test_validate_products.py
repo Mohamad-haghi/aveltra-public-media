@@ -36,7 +36,7 @@ class ValidatorTests(unittest.TestCase):
             "approval_id", "product_id", "product_version", "reviewer", "decision",
             "visual_qc", "visual_qc_reason", "machine_visual_qc_ref", "technical_qc",
             "factual_qc", "brand_qc", "rights_qc", "privacy_qc", "evidence_ref",
-            "approved_at", "notes",
+            "approved_at", "authorization_policy_id", "notes",
         ]
         self.publication_fields = [
             "publication_record_id", "product_id", "product_version", "platform",
@@ -283,6 +283,56 @@ class ValidatorTests(unittest.TestCase):
         approvals[0]["evidence_ref"] = ""
         self.write_rows(self.approvals, self.approval_fields, approvals)
         self.assertEqual(validator.main(), 1)
+
+    def test_automation_authorized_non_feed_release_passes_without_owner_gate(self):
+        rows = self.registry_rows()
+        rows[0].update({
+            "release_status": "AUTOMATION_AUTHORIZED_RELEASE",
+            "approval_ref": "automation-sample-carousel-v1-0",
+            "source_ref": "aveltra-media:release-tag/01-cover.png@" + ("a" * 40) + "#sha256:" + ("b" * 64),
+        })
+        self.write_rows(self.registry, self.product_fields, rows)
+        approvals = [{
+            "approval_id": "automation-sample-carousel-v1-0",
+            "product_id": "sample-carousel", "product_version": "1.0",
+            "reviewer": "AVELTRA_AUTOMATION", "decision": "AUTOMATED_RELEASE",
+            "visual_qc": "NA", "visual_qc_reason": "No human visual gate; machine receipt attached.",
+            "machine_visual_qc_ref": "02-publication-records/evidence/visual-qc/sample.json",
+            "authorization_policy_id": validator.AUTOMATION_AUTHORIZATION,
+            "technical_qc": "PASS", "factual_qc": "NA", "brand_qc": "PASS",
+            "rights_qc": "PASS", "privacy_qc": "NA",
+            "evidence_ref": "https://github.com/Mohamad-haghi/aveltra-media/blob/" + ("a" * 40) + "/docs/AVELTRA-AUTOMATION-TRANSFER-POLICY.md",
+            "approved_at": "2027-01-01T08:00:00Z",
+            "notes": "Standing automation policy; no per-product owner approval. factual_qc NA: no claims. privacy_qc NA: no personal data.",
+        }]
+        self.write_rows(self.approvals, self.approval_fields, approvals)
+        self.write_machine_visual_receipt()
+        result = self.run_validator()
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_automation_release_rejects_human_reviewer_identity(self):
+        rows = self.registry_rows()
+        rows[0].update({
+            "release_status": "AUTOMATION_AUTHORIZED_RELEASE",
+            "approval_ref": "automation-sample-carousel-v1-0",
+            "source_ref": "aveltra-media:release-tag/01-cover.png@" + ("a" * 40) + "#sha256:" + ("b" * 64),
+        })
+        self.write_rows(self.registry, self.product_fields, rows)
+        self.write_rows(self.approvals, self.approval_fields, [{
+            "approval_id": "automation-sample-carousel-v1-0",
+            "product_id": "sample-carousel", "product_version": "1.0",
+            "reviewer": "human-owner", "decision": "AUTOMATED_RELEASE",
+            "visual_qc": "NA", "visual_qc_reason": "machine only",
+            "machine_visual_qc_ref": "02-publication-records/evidence/visual-qc/sample.json",
+            "authorization_policy_id": validator.AUTOMATION_AUTHORIZATION,
+            "technical_qc": "PASS", "factual_qc": "NA", "brand_qc": "PASS",
+            "rights_qc": "PASS", "privacy_qc": "NA",
+            "evidence_ref": "https://github.com/Mohamad-haghi/aveltra-media/blob/" + ("a" * 40) + "/docs/AVELTRA-AUTOMATION-TRANSFER-POLICY.md",
+            "approved_at": "2027-01-01T08:00:00Z", "notes": "justification",
+        }])
+        result = self.run_validator()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("reviewer must be AVELTRA_AUTOMATION", result.stdout)
 
     def test_impossible_calendar_date_fails(self):
         rows = self.registry_rows()
