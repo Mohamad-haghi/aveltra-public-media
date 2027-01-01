@@ -110,7 +110,7 @@ def safe_repo_path(value: str) -> Path | None:
 
 
 def safe_machine_visual_qc_path(value: str) -> Path | None:
-    if not value or "\\\\" in value:
+    if not value or "\\" in value:
         return None
     path = Path(value)
     if path.is_absolute() or ".." in path.parts or path.as_posix() != value:
