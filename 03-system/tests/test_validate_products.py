@@ -1,11 +1,14 @@
 """Regression tests for the public-media product validator."""
 import csv
 import hashlib
+import io
 import json
 import importlib.util
 import tempfile
 import unittest
 from pathlib import Path
+from contextlib import redirect_stdout
+from types import SimpleNamespace
 from unittest.mock import patch
 
 MODULE_PATH = Path(__file__).resolve().parents[1] / "validate_products.py"
@@ -86,6 +89,12 @@ class ValidatorTests(unittest.TestCase):
             writer = csv.DictWriter(handle, fieldnames=fields)
             writer.writeheader()
             writer.writerows(rows)
+
+    def run_validator(self):
+        output = io.StringIO()
+        with redirect_stdout(output):
+            returncode = validator.main()
+        return SimpleNamespace(returncode=returncode, stdout=output.getvalue())
 
     def registry_rows(self):
         with self.registry.open(newline="", encoding="utf-8") as handle:
@@ -183,7 +192,8 @@ class ValidatorTests(unittest.TestCase):
 
 
     def write_machine_visual_receipt(self, *, reason="No post-render human visual review; machine visual/brand QC receipt is authoritative.", receipt_overrides=None, asset_hash_override=None, receipt_ref="02-publication-records/evidence/visual-qc/sample.json"):
-        approvals = list(csv.DictReader(self.approvals.open(newline="", encoding="utf-8")))
+        with self.approvals.open(newline="", encoding="utf-8") as handle:
+            approvals = list(csv.DictReader(handle))
         approvals[0]["visual_qc"] = "NA"
         approvals[0]["visual_qc_reason"] = reason
         approvals[0]["machine_visual_qc_ref"] = receipt_ref
