@@ -37,13 +37,14 @@ APPROVAL_FIELDS = {
 QC_VALUES = {"PASS", "FAIL", "NA"}
 MACHINE_VISUAL_QC_REQUIRED_CHECKS = {
     "asset_hashes", "media_decode", "dimensions", "brand_policy",
-    "layout_bounds", "text_overflow",
+    "layout_bounds", "text_overflow", "technical_qc", "rights_clearance",
 }
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 GIT_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 PRODUCT_TYPES = {"image", "reel", "story", "carousel"}
-RELEASE_STATES = {"RELEASED", "LEGACY_RELEASED", "STANDING_AUTHORIZED_RELEASE"}
+RELEASE_STATES = {"RELEASED", "LEGACY_RELEASED", "STANDING_AUTHORIZED_RELEASE", "AUTOMATION_AUTHORIZED_RELEASE"}
 STANDING_AUTHORIZATION = "standing-owner-authorization-v1"
+AUTOMATION_AUTHORIZATION = "aveltra-standing-automation-transfer-v1"
 PUBLICATION_STATES = {"DRAFT", "PUBLISHED", "FAILED", "REMOVED", "UNKNOWN"}
 EXTENSIONS = {
     "image": {".png", ".jpg", ".jpeg", ".webp"},
@@ -261,16 +262,23 @@ def main() -> int:
             approval_versions[approval_key] = approval_id
         if not (approval.get("reviewer") or "").strip():
             error(f"approval line {line}: reviewer is required")
-        if approval.get("decision", "").strip() not in {"APPROVED", "REJECTED", "REVOKED"}:
+        decision = approval.get("decision", "").strip()
+        if decision not in {"APPROVED", "REJECTED", "REVOKED", "AUTOMATED_RELEASE"}:
             error(f"approval line {line}: invalid decision {approval.get('decision', '')}")
         for field in ("visual_qc", "technical_qc", "factual_qc", "brand_qc", "rights_qc", "privacy_qc"):
             if (approval.get(field) or "").strip() not in QC_VALUES:
                 error(f"approval line {line}: {field} must be PASS, FAIL or NA")
         for field in ("technical_qc", "brand_qc", "rights_qc"):
             if (approval.get(field) or "").strip() != "PASS":
-                if approval.get("decision", "").strip() == "APPROVED":
+                if decision in {"APPROVED", "AUTOMATED_RELEASE"}:
                     error(f"approval line {line}: APPROVED requires {field}=PASS")
-        if approval.get("decision", "").strip() == "APPROVED":
+        if decision == "AUTOMATED_RELEASE":
+            policy_ref = (approval.get("evidence_ref") or "").strip()
+            if (approval.get("reviewer") or "").strip() != "AVELTRA_AUTOMATION":
+                error(f"approval line {line}: AUTOMATED_RELEASE reviewer must be AVELTRA_AUTOMATION")
+            if not re.fullmatch(r"https://github[.]com/Mohamad-haghi/aveltra-media/blob/[a-f0-9]{40}/docs/AVELTRA-AUTOMATION-TRANSFER-POLICY[.]md", policy_ref):
+                error(f"approval line {line}: AUTOMATED_RELEASE requires the exact standing automation policy evidence URL")
+        if decision in {"APPROVED", "AUTOMATED_RELEASE"}:
             visual_qc = (approval.get("visual_qc") or "").strip()
             visual_qc_reason = (approval.get("visual_qc_reason") or "").strip()
             machine_visual_qc_ref = (approval.get("machine_visual_qc_ref") or "").strip()
@@ -368,6 +376,11 @@ def main() -> int:
             error(f"registry line {line}: RELEASED requires a product-specific approval reference")
         if release_status == "LEGACY_RELEASED" and not source_ref:
             error(f"registry line {line}: legacy release requires a migration source reference")
+        if release_status == "AUTOMATION_AUTHORIZED_RELEASE":
+            if approval_ref != AUTOMATION_AUTHORIZATION:
+                error(f"registry line {line}: automation-authorized release must use {AUTOMATION_AUTHORIZATION}")
+            if not source_ref.startswith("aveltra-media:"):
+                error(f"registry line {line}: automation-authorized release requires private source provenance")
         if release_status == "STANDING_AUTHORIZED_RELEASE":
             if approval_ref != STANDING_AUTHORIZATION:
                 error(f"registry line {line}: standing-authorized release must use {STANDING_AUTHORIZATION}")
@@ -375,13 +388,14 @@ def main() -> int:
                 error(f"registry line {line}: standing authorization is limited to Instagram Feed image assets")
             if not source_ref.startswith("aveltra-media:"):
                 error(f"registry line {line}: standing-authorized release requires private source provenance")
-        if release_status == "RELEASED":
-            approval = approvals.get(approval_ref)
+        if release_status in {"RELEASED", "AUTOMATION_AUTHORIZED_RELEASE"}:
+            approval = approvals.get(approval_ref) if release_status == "RELEASED" else next((a for a in approval_rows if a.get("approval_id") == approval_ref), None)
             if approval is None:
                 error(f"registry line {line}: RELEASED asset must reference an approval record: {approval_ref}")
             else:
-                if approval.get("decision", "").strip() != "APPROVED":
-                    error(f"registry line {line}: approval record {approval_ref} is not APPROVED")
+                expected_decision = "AUTOMATED_RELEASE" if release_status == "AUTOMATION_AUTHORIZED_RELEASE" else "APPROVED"
+                if approval.get("decision", "").strip() != expected_decision:
+                    error(f"registry line {line}: authorization record {approval_ref} is not {expected_decision}")
                 if (approval.get("product_id") or "").strip() != product_id or (approval.get("product_version") or "").strip() != version:
                     error(f"registry line {line}: approval record {approval_ref} does not match product/version {product_id}/{version}")
 
