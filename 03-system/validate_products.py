@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import json
 import re
 import sys
 from collections import defaultdict
@@ -30,9 +31,16 @@ PUBLICATION_FIELDS = {
 APPROVAL_FIELDS = {
     "approval_id", "product_id", "product_version", "reviewer", "decision",
     "visual_qc", "technical_qc", "factual_qc", "brand_qc", "rights_qc",
-    "privacy_qc", "evidence_ref", "approved_at", "notes",
+    "privacy_qc", "evidence_ref", "approved_at", "visual_qc_reason",
+    "machine_visual_qc_ref", "notes",
 }
 QC_VALUES = {"PASS", "FAIL", "NA"}
+MACHINE_VISUAL_QC_REQUIRED_CHECKS = {
+    "asset_hashes", "media_decode", "dimensions", "brand_policy",
+    "layout_bounds", "text_overflow",
+}
+SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+GIT_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 PRODUCT_TYPES = {"image", "reel", "story", "carousel"}
 RELEASE_STATES = {"RELEASED", "LEGACY_RELEASED", "STANDING_AUTHORIZED_RELEASE"}
 STANDING_AUTHORIZATION = "standing-owner-authorization-v1"
@@ -100,6 +108,125 @@ def safe_repo_path(value: str) -> Path | None:
     return path
 
 
+
+def safe_machine_visual_qc_path(value: str) -> Path | None:
+    if not value or "\\\\" in value:
+        return None
+    path = Path(value)
+    if path.is_absolute() or ".." in path.parts or path.as_posix() != value:
+        return None
+    if not value.startswith("02-publication-records/evidence/visual-qc/"):
+        return None
+    if path.suffix.lower() != ".json":
+        return None
+    return path
+
+
+def load_machine_visual_qc_receipt(line: int, approval: dict[str, str]) -> dict | None:
+    reference = (approval.get("machine_visual_qc_ref") or "").strip()
+    relative = safe_machine_visual_qc_path(reference)
+    if relative is None:
+        error(f"approval line {line}: unsafe or out-of-scope machine_visual_qc_ref {reference}")
+        return None
+    path = ROOT / relative
+    if not path.is_file():
+        error(f"approval line {line}: machine visual/brand QC receipt is missing: {reference}")
+        return None
+    try:
+        receipt = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        error(f"approval line {line}: invalid machine visual/brand QC receipt {reference}: {exc}")
+        return None
+    if not isinstance(receipt, dict):
+        error(f"approval line {line}: machine visual/brand QC receipt must be a JSON object")
+        return None
+
+    expected = {
+        "schema_version": "1.0",
+        "receipt_type": "machine_visual_brand_qc",
+        "result": "PASS",
+        "visual_qc": "PASS",
+        "brand_qc": "PASS",
+    }
+    for field, value in expected.items():
+        if receipt.get(field) != value:
+            error(f"approval line {line}: machine visual/brand QC receipt requires {field}={value}")
+
+    if receipt.get("product_id") != (approval.get("product_id") or "").strip():
+        error(f"approval line {line}: machine visual/brand QC receipt product_id does not match approval")
+    if receipt.get("product_version") != (approval.get("product_version") or "").strip():
+        error(f"approval line {line}: machine visual/brand QC receipt product_version does not match approval")
+    if receipt.get("product_type") not in PRODUCT_TYPES:
+        error(f"approval line {line}: machine visual/brand QC receipt has invalid product_type")
+    if not (receipt.get("renderer") or "").strip():
+        error(f"approval line {line}: machine visual/brand QC receipt requires renderer")
+    if not GIT_SHA_RE.fullmatch(str(receipt.get("source_commit") or "")):
+        error(f"approval line {line}: machine visual/brand QC receipt requires a full source_commit SHA")
+    if not str(receipt.get("workflow_run_id") or "").isdigit():
+        error(f"approval line {line}: machine visual/brand QC receipt requires numeric workflow_run_id")
+    if not valid_iso_date(str(receipt.get("created_at") or "")):
+        error(f"approval line {line}: machine visual/brand QC receipt requires a valid created_at")
+
+    checks = receipt.get("checks")
+    if not isinstance(checks, dict):
+        error(f"approval line {line}: machine visual/brand QC receipt checks must be an object")
+    else:
+        missing_checks = MACHINE_VISUAL_QC_REQUIRED_CHECKS - set(checks)
+        if missing_checks:
+            error(
+                f"approval line {line}: machine visual/brand QC receipt missing checks: "
+                + ", ".join(sorted(missing_checks))
+            )
+        failed_checks = [name for name, value in checks.items() if value != "PASS"]
+        if failed_checks:
+            error(
+                f"approval line {line}: machine visual/brand QC checks must all be PASS: "
+                + ", ".join(sorted(failed_checks))
+            )
+
+    assets = receipt.get("assets")
+    normalized_assets = []
+    if not isinstance(assets, list) or not assets:
+        error(f"approval line {line}: machine visual/brand QC receipt requires a non-empty assets list")
+    else:
+        seen_ids: set[str] = set()
+        seen_paths: set[str] = set()
+        for index, item in enumerate(assets, start=1):
+            if not isinstance(item, dict):
+                error(f"approval line {line}: receipt asset {index} must be an object")
+                continue
+            asset_id = str(item.get("asset_id") or "")
+            asset_path = str(item.get("asset_path") or "")
+            digest = str(item.get("sha256") or "")
+            slide_order = item.get("slide_order")
+            if not ASSET_ID_RE.fullmatch(asset_id):
+                error(f"approval line {line}: receipt asset {index} has invalid asset_id")
+            if safe_repo_path(asset_path) is None:
+                error(f"approval line {line}: receipt asset {index} has unsafe asset_path {asset_path}")
+            if not SHA256_RE.fullmatch(digest):
+                error(f"approval line {line}: receipt asset {index} has invalid sha256")
+            if asset_id in seen_ids or asset_path in seen_paths:
+                error(f"approval line {line}: duplicate asset in machine visual/brand QC receipt")
+            seen_ids.add(asset_id)
+            seen_paths.add(asset_path)
+            if slide_order is not None:
+                try:
+                    slide_order = int(slide_order)
+                    if slide_order < 1:
+                        raise ValueError
+                except (TypeError, ValueError):
+                    error(f"approval line {line}: receipt asset {index} has invalid slide_order")
+                    slide_order = None
+            normalized_assets.append({
+                "asset_id": asset_id,
+                "asset_path": asset_path,
+                "sha256": digest,
+                "slide_order": slide_order,
+            })
+    receipt["assets"] = normalized_assets
+    return receipt
+
+
 def main() -> int:
     errors.clear()
     warnings.clear()
@@ -107,6 +234,7 @@ def main() -> int:
     approval_rows = read_csv(APPROVALS, APPROVAL_FIELDS)
     approvals: dict[str, dict[str, str]] = {}
     approval_versions: dict[tuple[str, str], str] = {}
+    pending_machine_receipts: list[tuple[int, str, str, dict]] = []
     for line, approval in enumerate(approval_rows, start=2):
         approval_id = (approval.get("approval_id") or "").strip()
         if not approval_id or not ID_RE.fullmatch(approval_id):
@@ -138,11 +266,32 @@ def main() -> int:
         for field in ("visual_qc", "technical_qc", "factual_qc", "brand_qc", "rights_qc", "privacy_qc"):
             if (approval.get(field) or "").strip() not in QC_VALUES:
                 error(f"approval line {line}: {field} must be PASS, FAIL or NA")
-        for field in ("visual_qc", "technical_qc", "brand_qc", "rights_qc"):
+        for field in ("technical_qc", "brand_qc", "rights_qc"):
             if (approval.get(field) or "").strip() != "PASS":
                 if approval.get("decision", "").strip() == "APPROVED":
                     error(f"approval line {line}: APPROVED requires {field}=PASS")
         if approval.get("decision", "").strip() == "APPROVED":
+            visual_qc = (approval.get("visual_qc") or "").strip()
+            visual_qc_reason = (approval.get("visual_qc_reason") or "").strip()
+            machine_visual_qc_ref = (approval.get("machine_visual_qc_ref") or "").strip()
+            if visual_qc == "NA":
+                if not visual_qc_reason:
+                    error(f"approval line {line}: visual_qc=NA requires an explicit visual_qc_reason")
+                if not machine_visual_qc_ref:
+                    error(f"approval line {line}: visual_qc=NA requires machine_visual_qc_ref")
+                else:
+                    receipt = load_machine_visual_qc_receipt(line, approval)
+                    if receipt is not None:
+                        pending_machine_receipts.append((
+                            line,
+                            (approval.get("product_id") or "").strip(),
+                            (approval.get("product_version") or "").strip(),
+                            receipt,
+                        ))
+            elif visual_qc != "PASS":
+                error(f"approval line {line}: APPROVED requires visual_qc=PASS or NA with a valid machine receipt")
+            elif visual_qc_reason or machine_visual_qc_ref:
+                error(f"approval line {line}: visual_qc_reason and machine_visual_qc_ref are only valid when visual_qc=NA")
             if not (approval.get("reviewer") or "").strip():
                 error(f"approval line {line}: APPROVED requires reviewer")
             if not (approval.get("evidence_ref") or "").strip():
@@ -161,6 +310,7 @@ def main() -> int:
     product_versions: dict[str, set[str]] = defaultdict(set)
     product_ids: set[str] = set()
     hashes: dict[str, str] = {}
+    assets_by_version: dict[tuple[str, str], list[dict]] = defaultdict(list)
 
     for line, row in enumerate(rows, start=2):
         product_id = (row.get("product_id") or "").strip()
@@ -270,10 +420,38 @@ def main() -> int:
             error(f"registry line {line}: registered file is missing: {asset_path}")
         else:
             digest = hashlib.sha256(full_path.read_bytes()).hexdigest()
+            assets_by_version[version_key].append({
+                "asset_id": asset_id,
+                "asset_path": asset_path,
+                "sha256": digest,
+                "slide_order": int(slide_order) if product_type == "carousel" and slide_order.isdigit() else None,
+            })
             if digest in hashes:
                 warnings.append(f"byte-identical assets: {hashes[digest]} and {asset_path}")
             else:
                 hashes[digest] = asset_path
+
+
+    for line, product_id, version, receipt in pending_machine_receipts:
+        meta = product_meta.get(product_id)
+        if meta is None:
+            error(f"approval line {line}: machine visual/brand QC receipt references unknown product {product_id}")
+            continue
+        if receipt.get("product_type") != meta[1]:
+            error(f"approval line {line}: machine visual/brand QC receipt product_type does not match registry")
+        expected_assets = sorted(
+            assets_by_version.get((product_id, version), []),
+            key=lambda item: item["asset_path"],
+        )
+        actual_assets = sorted(
+            receipt.get("assets", []),
+            key=lambda item: item["asset_path"],
+        )
+        if actual_assets != expected_assets:
+            error(
+                f"approval line {line}: machine visual/brand QC receipt asset manifest "
+                f"does not match registry hashes for {product_id} version {version}"
+            )
 
     for (product_id, version), orders in carousel_orders.items():
         expected = set(range(1, len(orders) + 1))

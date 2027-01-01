@@ -1,5 +1,7 @@
 """Regression tests for the public-media product validator."""
 import csv
+import hashlib
+import json
 import importlib.util
 import tempfile
 import unittest
@@ -29,8 +31,9 @@ class ValidatorTests(unittest.TestCase):
         ]
         self.approval_fields = [
             "approval_id", "product_id", "product_version", "reviewer", "decision",
-            "visual_qc", "technical_qc", "factual_qc", "brand_qc", "rights_qc",
-            "privacy_qc", "evidence_ref", "approved_at", "notes",
+            "visual_qc", "visual_qc_reason", "machine_visual_qc_ref", "technical_qc",
+            "factual_qc", "brand_qc", "rights_qc", "privacy_qc", "evidence_ref",
+            "approved_at", "notes",
         ]
         self.publication_fields = [
             "publication_record_id", "product_id", "product_version", "platform",
@@ -56,7 +59,8 @@ class ValidatorTests(unittest.TestCase):
         self.write_rows(self.approvals, self.approval_fields, [{
             "approval_id": "approval-123", "product_id": "sample-carousel",
             "product_version": "1.0", "reviewer": "reviewer-1", "decision": "APPROVED",
-            "visual_qc": "PASS", "technical_qc": "PASS", "factual_qc": "NA",
+            "visual_qc": "PASS", "visual_qc_reason": "", "machine_visual_qc_ref": "",
+            "technical_qc": "PASS", "factual_qc": "NA",
             "brand_qc": "PASS", "rights_qc": "PASS", "privacy_qc": "NA",
             "evidence_ref": "review-notes-001", "approved_at": "2026-12-01T10:00:00Z",
             "notes": "No factual claims; no people or personal data.",
@@ -177,6 +181,83 @@ class ValidatorTests(unittest.TestCase):
         self.write_rows(self.approvals, self.approval_fields, approvals)
         self.assertEqual(validator.main(), 1)
 
+
+    def write_machine_visual_receipt(self, *, reason="No post-render human visual review; machine visual/brand QC receipt is authoritative.", receipt_overrides=None, asset_hash_override=None, receipt_ref="02-publication-records/evidence/visual-qc/sample.json"):
+        approvals = list(csv.DictReader(self.approvals.open(newline="", encoding="utf-8")))
+        approvals[0]["visual_qc"] = "NA"
+        approvals[0]["visual_qc_reason"] = reason
+        approvals[0]["machine_visual_qc_ref"] = receipt_ref
+        self.write_rows(self.approvals, self.approval_fields, approvals)
+
+        registry = self.registry_rows()[0]
+        asset = self.root / registry["asset_path"]
+        digest = hashlib.sha256(asset.read_bytes()).hexdigest()
+        receipt = {
+            "schema_version": "1.0",
+            "receipt_type": "machine_visual_brand_qc",
+            "result": "PASS",
+            "visual_qc": "PASS",
+            "brand_qc": "PASS",
+            "product_id": registry["product_id"],
+            "product_version": registry["version"],
+            "product_type": registry["product_type"],
+            "renderer": "aveltra-media/test-renderer@0123456789abcdef",
+            "source_commit": "0123456789abcdef0123456789abcdef01234567",
+            "workflow_run_id": "123456789",
+            "created_at": "2027-01-01T08:00:00Z",
+            "checks": {
+                "asset_hashes": "PASS",
+                "media_decode": "PASS",
+                "dimensions": "PASS",
+                "brand_policy": "PASS",
+                "layout_bounds": "PASS",
+                "text_overflow": "PASS",
+            },
+            "assets": [{
+                "asset_id": registry["asset_id"],
+                "asset_path": registry["asset_path"],
+                "sha256": asset_hash_override or digest,
+                "slide_order": 1,
+            }],
+        }
+        if receipt_overrides:
+            receipt.update(receipt_overrides)
+        receipt_path = self.root / receipt_ref
+        receipt_path.parent.mkdir(parents=True, exist_ok=True)
+        receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
+
+    def test_approved_visual_na_requires_reason_and_receipt(self):
+        self.write_machine_visual_receipt(reason="")
+        (self.root / "02-publication-records/evidence/visual-qc/sample.json").unlink()
+        result = self.run_validator()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("visual_qc=NA requires an explicit visual_qc_reason", result.stdout)
+        self.assertIn("machine visual/brand QC receipt is missing", result.stdout)
+
+    def test_approved_visual_na_with_matching_machine_receipt_passes(self):
+        self.write_machine_visual_receipt()
+        result = self.run_validator()
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_machine_visual_receipt_must_match_asset_hashes(self):
+        self.write_machine_visual_receipt(asset_hash_override="0" * 64)
+        result = self.run_validator()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("asset manifest does not match registry hashes", result.stdout)
+
+    def test_machine_visual_receipt_product_identity_must_match(self):
+        self.write_machine_visual_receipt(receipt_overrides={"product_id": "other-product"})
+        result = self.run_validator()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("receipt product_id does not match approval", result.stdout)
+
+    def test_machine_visual_receipt_path_is_confined_to_evidence_directory(self):
+        self.write_machine_visual_receipt(
+            receipt_ref="02-publication-records/evidence/visual-qc/../outside.json"
+        )
+        result = self.run_validator()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("unsafe or out-of-scope machine_visual_qc_ref", result.stdout)
 
     def test_duplicate_approval_for_same_product_version_fails(self):
         with self.approvals.open(newline="", encoding="utf-8") as handle:
