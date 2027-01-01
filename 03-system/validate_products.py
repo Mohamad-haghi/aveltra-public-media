@@ -379,8 +379,6 @@ def main() -> int:
         if release_status == "LEGACY_RELEASED" and not source_ref:
             error(f"registry line {line}: legacy release requires a migration source reference")
         if release_status == "AUTOMATION_AUTHORIZED_RELEASE":
-            if approval_ref != AUTOMATION_AUTHORIZATION:
-                error(f"registry line {line}: automation-authorized release must use {AUTOMATION_AUTHORIZATION}")
             if not source_ref.startswith("aveltra-media:"):
                 error(f"registry line {line}: automation-authorized release requires private source provenance")
         if release_status == "STANDING_AUTHORIZED_RELEASE":
@@ -398,6 +396,8 @@ def main() -> int:
                 expected_decision = "AUTOMATED_RELEASE" if release_status == "AUTOMATION_AUTHORIZED_RELEASE" else "APPROVED"
                 if approval.get("decision", "").strip() != expected_decision:
                     error(f"registry line {line}: authorization record {approval_ref} is not {expected_decision}")
+                if release_status == "AUTOMATION_AUTHORIZED_RELEASE" and (approval.get("authorization_policy_id") or "").strip() != AUTOMATION_AUTHORIZATION:
+                    error(f"registry line {line}: automated release record must use {AUTOMATION_AUTHORIZATION}")
                 if (approval.get("product_id") or "").strip() != product_id or (approval.get("product_version") or "").strip() != version:
                     error(f"registry line {line}: approval record {approval_ref} does not match product/version {product_id}/{version}")
 
