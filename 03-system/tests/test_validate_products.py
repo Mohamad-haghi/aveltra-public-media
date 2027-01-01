@@ -215,6 +215,7 @@ class ValidatorTests(unittest.TestCase):
             "source_commit": "0123456789abcdef0123456789abcdef01234567",
             "workflow_run_id": "123456789",
             "created_at": "2027-01-01T08:00:00Z",
+            "rights_evidence_ref": "https://example.invalid/rights-evidence",
             "checks": {
                 "asset_hashes": "PASS",
                 "media_decode": "PASS",
@@ -222,6 +223,8 @@ class ValidatorTests(unittest.TestCase):
                 "brand_policy": "PASS",
                 "layout_bounds": "PASS",
                 "text_overflow": "PASS",
+                "technical_qc": "PASS",
+                "rights_clearance": "PASS",
             },
             "assets": [{
                 "asset_id": registry["asset_id"],
