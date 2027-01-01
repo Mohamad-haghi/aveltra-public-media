@@ -42,7 +42,7 @@ This rule implements the no-duplicate-approval lifecycle in the unified plan; it
 
 ## Validator compatibility gate
 
-The current validator requires `visual_qc=PASS` for an `APPROVED` product-specific release row. That legacy field cannot be used to imply human visual review when no post-render review occurred. Before enabling non-Feed automated release, update and test the validator/record contract to allow `visual_qc=NA` with an explicit reason and require a separate machine-verifiable visual/brand QC receipt. Until then, non-Feed automated transfer is blocked. Never write a fabricated PASS or reviewer.
+The validator accepts `visual_qc=PASS` when a human visual review was actually performed. For automated releases with no post-render human visual review, an `APPROVED` row may instead use `visual_qc=NA`, but it must include a non-empty `visual_qc_reason` and a `machine_visual_qc_ref` under `02-publication-records/evidence/visual-qc/`. The referenced JSON receipt must declare schema `1.0`, type `machine_visual_brand_qc`, overall/visual/brand result `PASS`, matching product ID/version/type, a full source commit SHA, a workflow run ID, timestamp, renderer identity, and passing asset-hash, decode, dimensions, brand-policy, layout-bounds and text-overflow checks. Its asset list must exactly match every registry asset for that product/version, including SHA-256 and carousel slide order. The validator checks the receipt path, structure and exact registry hashes. `visual_qc=NA` never means human review passed. Until the producing pipeline emits this receipt and its contract is validated end-to-end, non-Feed automated transfer remains blocked. Never write a fabricated PASS or reviewer.
 
 ## C. Historical migrated products
 
