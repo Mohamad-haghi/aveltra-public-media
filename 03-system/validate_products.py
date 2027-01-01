@@ -32,7 +32,7 @@ APPROVAL_FIELDS = {
     "approval_id", "product_id", "product_version", "reviewer", "decision",
     "visual_qc", "technical_qc", "factual_qc", "brand_qc", "rights_qc",
     "privacy_qc", "evidence_ref", "approved_at", "visual_qc_reason",
-    "machine_visual_qc_ref", "notes",
+    "machine_visual_qc_ref", "authorization_policy_id", "notes",
 }
 QC_VALUES = {"PASS", "FAIL", "NA"}
 MACHINE_VISUAL_QC_REQUIRED_CHECKS = {
@@ -278,6 +278,8 @@ def main() -> int:
                 error(f"approval line {line}: AUTOMATED_RELEASE reviewer must be AVELTRA_AUTOMATION")
             if not re.fullmatch(r"https://github[.]com/Mohamad-haghi/aveltra-media/blob/[a-f0-9]{40}/docs/AVELTRA-AUTOMATION-TRANSFER-POLICY[.]md", policy_ref):
                 error(f"approval line {line}: AUTOMATED_RELEASE requires the exact standing automation policy evidence URL")
+            if (approval.get("authorization_policy_id") or "").strip() != AUTOMATION_AUTHORIZATION:
+                error(f"approval line {line}: AUTOMATED_RELEASE requires authorization_policy_id={AUTOMATION_AUTHORIZATION}")
         if decision in {"APPROVED", "AUTOMATED_RELEASE"}:
             visual_qc = (approval.get("visual_qc") or "").strip()
             visual_qc_reason = (approval.get("visual_qc_reason") or "").strip()
@@ -389,7 +391,7 @@ def main() -> int:
             if not source_ref.startswith("aveltra-media:"):
                 error(f"registry line {line}: standing-authorized release requires private source provenance")
         if release_status in {"RELEASED", "AUTOMATION_AUTHORIZED_RELEASE"}:
-            approval = approvals.get(approval_ref) if release_status == "RELEASED" else next((a for a in approval_rows if a.get("approval_id") == approval_ref), None)
+            approval = approvals.get(approval_ref)
             if approval is None:
                 error(f"registry line {line}: RELEASED asset must reference an approval record: {approval_ref}")
             else:
